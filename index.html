@@ -2593,10 +2593,8 @@ if (window.bioneetDesktop?.isElectron) {
 function save(key) {
   if (DB[key] === undefined) return;
   try { localStorage.setItem(key, JSON.stringify(DB[key])); } catch (e) {}
-  // Firestore is the source of truth; localStorage is only an optimistic cache.
-  // MCQ writes already go through addDoc/setDoc at their call sites — here we
-  // sync the other admin-mutable collections so refresh reloads real state.
-  try { if (typeof queueFirestoreSync === 'function') queueFirestoreSync(key); } catch (e) {}
+  // Mutations already write directly via targeted addDoc/setDoc/deleteDoc at their call sites.
+  // Do NOT re-upload entire collections from save(), which caused a read/write feedback loop.
 }
 
 // Fire-and-forget Firestore sync for admin-mutable collections.
@@ -3217,49 +3215,18 @@ function setupRealtimeListeners(force) {
     teardownRealtimeListeners();
   }
 
-  // 1. UPDATES Listener (Public read)
-  if (!unsubUpdates) {
-    try {
-      unsubUpdates = onSnapshot(collection(db, "updates"), (snap) => {
-        if (!snap.empty) {
-          DB.updates = migrateOutdatedSeedAnnouncements(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-          save('updates');
-          if (currentPage === 'updates') renderUpdates();
-          if (currentPage === 'admin-updates') renderAdminUpdates();
-          if (currentPage === 'dashboard') renderDashboard();
-        }
-      }, (err) => {
-        console.warn("Realtime updates listener notice:", err && err.code);
-        unsubUpdates = null;
-      });
-    } catch (e) { unsubUpdates = null; }
-  }
+  // Updates & Videos are cached with a 5-minute TTL in syncData() instead of always-on listeners
+  // to preserve Firebase Spark free-tier read quotas.
 
-  // 2. VIDEOS Listener (Public read)
-  if (!unsubVideos) {
+  // 3. RESULTS Listener (Signed-in users only; students scoped to their own uid)
+  if (auth.currentUser && !unsubResults) {
     try {
-      unsubVideos = onSnapshot(collection(db, "videos"), (snap) => {
-        if (!snap.empty) {
-          DB.videos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-          save('videos');
-          if (currentPage === 'videos') renderVideos();
-          if (currentPage === 'admin-videos') renderAdminVideos();
-        }
-      }, (err) => {
-        console.warn("Realtime videos listener notice:", err && err.code);
-        unsubVideos = null;
-      });
-    } catch (e) { unsubVideos = null; }
-  }
-
-  // 3. RESULTS Listener (Signed-in students & admins)
-  const isAuthOrAdmin = !!(auth.currentUser || DB.currentUser || DB.isAdmin);
-  if (isAuthOrAdmin && !unsubResults) {
-    try {
-      unsubResults = onSnapshot(collection(db, "results"), (snap) => {
+      const resultsQuery = DB.isAdmin
+        ? collection(db, "results")
+        : query(collection(db, "results"), where("uid", "==", auth.currentUser.uid));
+      unsubResults = onSnapshot(resultsQuery, (snap) => {
         DB.results = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         save('results');
-        console.log(`⚡ Real-time results update: ${DB.results.length} records`);
         if (currentPage === 'admin') renderAdmin();
         if (currentPage === 'admin-students') renderStudentTable();
         if (currentPage === 'leaderboard') renderLeaderboard();
@@ -3279,7 +3246,6 @@ function setupRealtimeListeners(force) {
       unsubUsers = onSnapshot(collection(db, "users"), (snap) => {
         DB.users = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         save('users');
-        console.log(`⚡ Real-time users update: ${DB.users.length} registered students`);
         if (currentPage === 'admin-students') renderStudentTable();
         if (currentPage === 'admin') renderAdmin();
         if (currentPage === 'home') renderHome();
@@ -3343,10 +3309,10 @@ try {
         localStorage.setItem('isAdmin', JSON.stringify(DB.isAdmin));
         updateNav();
 
-        // Multi-device student activity tracking
+        // Multi-device student activity tracking (throttled to 15 min to save writes)
         if (!DB.isAdmin && profile.id) {
           const lastActive = profile.lastActiveAt ? new Date(profile.lastActiveAt).getTime() : 0;
-          if (Date.now() - lastActive > 60 * 1000) {
+          if (Date.now() - lastActive > 15 * 60 * 1000) {
             const activity = { lastActiveAt: new Date().toISOString(), lastLoginAt: profile.lastLoginAt || new Date().toISOString() };
             setDoc(doc(db, "users", profile.id), activity, { merge: true }).catch(() => {});
           }
@@ -3355,8 +3321,13 @@ try {
         console.warn("Auth state restore error:", err);
       }
     }
-    // Reconnect real-time listeners with active auth session
-    setupRealtimeListeners(true);
+    const activeUid = firebaseUser ? firebaseUser.uid : null;
+    if (window.__lastListenerUid !== activeUid) {
+      window.__lastListenerUid = activeUid;
+      setupRealtimeListeners(true);
+    } else {
+      setupRealtimeListeners(false);
+    }
     if (DB.isAdmin && (currentPage === 'admin' || currentPage === 'admin-students')) {
       refreshStudentData();
     }
@@ -6973,11 +6944,12 @@ async function uploadLocalMCQsToCloud() {
 }
 
 let isSyncing = false;
-async function syncData() {
+async function syncData(force = false) {
   if (isSyncing) return;
   isSyncing = true;
   try {
-    console.log("🔄 Starting Fast Parallel Cloud Sync...");
+    const lastSync = Number(localStorage.getItem('__lastCloudSyncAt') || '0');
+    const cacheFresh = !force && (Date.now() - lastSync < 5 * 60 * 1000);
     setupRealtimeListeners();
 
     const tasks = [];
@@ -6989,7 +6961,6 @@ async function syncData() {
           .then(userSnap => {
             DB.users = userSnap.docs.map(d => ({ id: d.id, ...d.data() }));
             save('users');
-            console.log(`✅ Synced ${DB.users.length} users from Firebase`);
             if (currentPage === 'admin-students') renderStudentTable();
             if (currentPage === 'admin') renderAdmin();
           })
@@ -6997,53 +6968,60 @@ async function syncData() {
       );
     }
 
-    // 2. Results (Test submissions across students)
-    tasks.push(
-      getDocs(collection(db, "results"))
-        .then(resultsSnap => {
-          DB.results = resultsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-          save('results');
-          console.log(`✅ Synced ${DB.results.length} test results from Firebase`);
-          if (currentPage === 'admin') renderAdmin();
-          if (currentPage === 'admin-students') renderStudentTable();
-          if (currentPage === 'leaderboard') renderLeaderboard();
-        })
-        .catch(err => console.log("Results collection skipped:", err && err.message))
-    );
+    // 2. Results (Signed-in users; students scoped to their own uid)
+    if (auth.currentUser && !unsubResults) {
+      const resQ = DB.isAdmin
+        ? collection(db, "results")
+        : query(collection(db, "results"), where("uid", "==", auth.currentUser.uid));
+      tasks.push(
+        getDocs(resQ)
+          .then(resultsSnap => {
+            DB.results = resultsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            save('results');
+            if (currentPage === 'admin') renderAdmin();
+            if (currentPage === 'admin-students') renderStudentTable();
+            if (currentPage === 'leaderboard') renderLeaderboard();
+          })
+          .catch(err => console.log("Results collection skipped:", err && err.message))
+      );
+    }
 
-    // 3. Videos
-    tasks.push(
-      getDocs(collection(db, "videos"))
-        .then(videoSnap => {
-          if (!videoSnap.empty) {
-            DB.videos = videoSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            save('videos');
-            console.log(`✅ Synced ${DB.videos.length} videos from Firebase`);
-            if (currentPage === 'videos') renderVideos();
-            if (currentPage === 'admin-videos') renderAdminVideos();
-          }
-        })
-        .catch(err => console.log("Videos collection skipped:", err && err.message))
-    );
+    // 3. Videos & 4. Updates (5-minute TTL cache to avoid redundant reads on every reload)
+    if (!cacheFresh || !DB.videos.length) {
+      tasks.push(
+        getDocs(collection(db, "videos"))
+          .then(videoSnap => {
+            if (!videoSnap.empty) {
+              DB.videos = videoSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+              save('videos');
+              if (currentPage === 'videos') renderVideos();
+              if (currentPage === 'admin-videos') renderAdminVideos();
+            }
+          })
+          .catch(err => console.log("Videos collection skipped:", err && err.message))
+      );
+    }
 
-    // 4. Updates
-    tasks.push(
-      getDocs(collection(db, "updates"))
-        .then(updateSnap => {
-          if (!updateSnap.empty) {
-            DB.updates = migrateOutdatedSeedAnnouncements(updateSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-            save('updates');
-            console.log(`✅ Synced ${DB.updates.length} updates from Firebase`);
-            if (currentPage === 'updates') renderUpdates();
-            if (currentPage === 'admin-updates') renderAdminUpdates();
-            if (currentPage === 'dashboard') renderDashboard();
-          }
-        })
-        .catch(err => console.log("Updates collection skipped:", err && err.message))
-    );
+    if (!cacheFresh || !DB.updates.length) {
+      tasks.push(
+        getDocs(collection(db, "updates"))
+          .then(updateSnap => {
+            if (!updateSnap.empty) {
+              DB.updates = migrateOutdatedSeedAnnouncements(updateSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+              save('updates');
+              if (currentPage === 'updates') renderUpdates();
+              if (currentPage === 'admin-updates') renderAdminUpdates();
+              if (currentPage === 'dashboard') renderDashboard();
+            }
+          })
+          .catch(err => console.log("Updates collection skipped:", err && err.message))
+      );
+    }
 
-    // Await core lightweight collections (< 250ms total)
     await Promise.allSettled(tasks);
+    if (!cacheFresh) {
+      try { localStorage.setItem('__lastCloudSyncAt', String(Date.now())); } catch (e) {}
+    }
 
     // Background MCQ sync: non-blocking so page loads in < 250ms!
     var needsMCQSync = (!DB.mcqs || DB.mcqs.length < 500);
