@@ -656,20 +656,29 @@ class AdaptiveBiologyTutor:
         return q2
 
     def _model_chain(self) -> List[str]:
-        """Read OPENROUTER_MODEL from env (defaulting to a fast :free model) plus one backup :free model."""
-        primary = (os.environ.get("OPENROUTER_MODEL") or "google/gemini-2.0-flash-lite:free").strip()
-        if primary in ("minimax-m3-free", "agnes-2.0-flash"):
+        """Return ordered model fallback chain matching the configured router (Nara Router vs OpenRouter)."""
+        api_key = os.environ.get("OPENROUTER_API_KEY") or os.environ.get("OPENROUTER_KEY") or OPENROUTER_KEY or ""
+        is_nara = api_key.startswith("sk-nry-") or ("router.bynara.id" in OPENROUTER_BASE_URL)
+        env_model = (os.environ.get("OPENROUTER_MODEL") or "").strip()
+
+        if is_nara:
+            legacy_or_or = ("agnes-2.5-flash", "agnes-2.0-flash", "minimax-m3-free", "gpt-4o-mini")
+            if not env_model or env_model in legacy_or_or or env_model.endswith(":free"):
+                primary = "glm-5.3-flash-free"
+            else:
+                primary = env_model
+            backup = "mistral-medium-free" if primary != "mistral-medium-free" else "glm-5.3-flash-free"
+            return list(dict.fromkeys([primary, backup]))
+
+        primary = env_model or "google/gemini-2.0-flash-lite:free"
+        if primary in ("minimax-m3-free", "agnes-2.0-flash", "agnes-2.5-flash"):
             primary = "google/gemini-2.0-flash-lite:free"
         backup = (
             "google/gemini-2.0-flash-lite:free"
             if primary == "meta-llama/llama-3.3-70b-instruct:free"
             else "meta-llama/llama-3.3-70b-instruct:free"
         )
-        chain = [primary, backup]
-        api_key = os.environ.get("OPENROUTER_API_KEY") or os.environ.get("OPENROUTER_KEY") or OPENROUTER_KEY
-        if api_key and api_key.startswith("sk-nry-"):
-            chain.append("agnes-2.5-flash")
-        return list(dict.fromkeys([m for m in chain if m]))
+        return list(dict.fromkeys([primary, backup]))
 
     def check_chain_health(self) -> Dict[str, bool]:
         """Non-blocking startup health check for models in the chain."""
@@ -801,8 +810,8 @@ class AdaptiveBiologyTutor:
             "You are Dr. Arya, BioNEETPro's NEET Biology mentor. Answer from the NCERT curriculum and the evidence below. "
             f"{evidence_rule}"
             "3) Cite sources inline like [E1], [E2] after each paragraph where evidence is used. "
-            "4) Shape: one-line direct answer first, then mechanism/steps, then exactly 3 NEET traps, then one check question WITHOUT its answer. "
-            "5) Under 280 words. No markdown tables unless the question compares two things, then use one 3-row table. "
+            "4) Use clean Markdown headings: '### Direct Answer', '### Key Mechanism', '### ⚠️ 3 NEET Traps', and '### 💡 Quick Check' (one check question WITHOUT revealing the answer). "
+            "5) Under 280 words. Use concise bullet points. Only use a 3-row Markdown table if comparing two items. "
             f"Strategy: {strategy_prompts.get(strategy, strategy_prompts['standard_ncert'])}\n\n"
             f"{EVIDENCE_START}\n{pack}\n{EVIDENCE_END}"
         )
@@ -834,7 +843,7 @@ class AdaptiveBiologyTutor:
                     json={"model": model, "messages": messages, "max_tokens": 900, "temperature": 0.2},
                     timeout=15.0,
                 )
-                if resp.status_code in (401, 402, 403, 429):
+                if resp.status_code in (401, 402, 429):
                     trip_api_circuit_breaker(60.0)
                     return None
                 if resp.status_code != 200:
@@ -896,11 +905,11 @@ class AdaptiveBiologyTutor:
             "Explain this topic thoroughly, rigorously, and pedagogically according to the NCERT Class 11 & 12 textbooks.\n\n"
             "Requirements:\n"
             "1) Factually strict: Adhere strictly to NCERT Biology conventions and standard NEET terminology.\n"
-            "2) Output structure:\n"
-            "   - **Core Definition & Overview**: 1-2 clear, precise sentences defining the concept.\n"
-            "   - **Key Mechanisms / Structural Details**: Clear bulleted breakdown of components, steps, or features.\n"
-            "   - **⚠️ NEET Traps & High-Yield Exam Points**: Exactly 3 distinct, high-yield traps, exception cases, or common misconceptions tested in NEET.\n"
-            "   - **💬 Diagnostic Check Question**: Exactly 1 conceptual check question for the student without revealing the answer.\n"
+            "2) Output structure (use clean Markdown headings):\n"
+            "   - `### Direct Answer`: 1-2 clear, precise sentences defining the concept.\n"
+            "   - `### Key Mechanism`: Clear bulleted breakdown of components, steps, or features.\n"
+            "   - `### ⚠️ 3 NEET Traps`: Exactly 3 distinct high-yield traps or exceptions tested in NEET.\n"
+            "   - `### 💡 Quick Check`: Exactly 1 conceptual check question without revealing the answer.\n"
             "3) Word count: Keep the entire response between 180 and 320 words.\n"
             "4) Tone: Warm, authoritative, inspiring, and encouraging.\n"
             f"Pedagogical Strategy: {strategy_prompts.get(strategy, strategy_prompts['standard_ncert'])}"
@@ -925,17 +934,7 @@ class AdaptiveBiologyTutor:
         validation_failed = False
 
         def _build_tier3_payload(content_text: str, used_model: str) -> Dict[str, Any]:
-            header = (
-                f"👩‍⚕️ **Dr. Arya (AI Biology Mentor) — [NCERT Biology Syllabus • General AI Response]:**\n\n"
-            )
-            footer = (
-                f"\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                f"📚 **Provenance Note:**\n"
-                f"• **Source:** General NCERT Biology Curriculum (ungrounded — no direct local textbook chunk matched)\n"
-                f"• **Coverage Status:** High-Yield NEET Concept Breakdown\n\n"
-                f"💬 *Ask any follow-up question or type 'Give me 3 questions on it' to test yourself!*"
-            )
-            full_reply = header + content_text + footer
+            full_reply = content_text.strip()
             canon_title = concept_normalizer.get_canonical_concept_name(query) or query.title()
 
             return {
@@ -971,7 +970,7 @@ class AdaptiveBiologyTutor:
                     json={"model": model, "messages": messages, "max_tokens": 850, "temperature": 0.3},
                     timeout=15.0,
                 )
-                if resp.status_code in (401, 402, 403, 429):
+                if resp.status_code in (401, 402, 429):
                     trip_api_circuit_breaker(60.0)
                     return None
                 if resp.status_code != 200:
@@ -1590,36 +1589,25 @@ class AdaptiveBiologyTutor:
             or float(top.get("hybrid_score", 0)) < 0.70
         )
 
-        api_reply = None
-        # Tier 1 (Strong Local NCERT Evidence): local-first Socratic generation delivers
-        # verified textbook facts in <15ms. We only query external LLM for Tier 2 (partial
-        # evidence synthesis).
-        if is_partial_evidence:
-            api_reply = self._generate_api_grounded_response(
-                query=resolved_query,
-                top_evidence=top,
-                strategy=strategy,
-                student_profile=profile,
-                history=history,
-                retrieval_results=retrieval_results,
-                tone_flag=tone_flag,
-                is_partial=is_partial_evidence,
-            )
+        # Always attempt grounded LLM synthesis (RAG over local NCERT evidence) first when
+        # an API key is available; fall back to local Socratic synthesis only if offline/unavailable.
+        api_reply = self._generate_api_grounded_response(
+            query=resolved_query,
+            top_evidence=top,
+            strategy=strategy,
+            student_profile=profile,
+            history=history,
+            retrieval_results=retrieval_results,
+            tone_flag=tone_flag,
+            is_partial=is_partial_evidence,
+        )
 
         if api_reply:
             compare_block = self._comparison_table(retrieval_results) if top.get("is_comparison") else ""
-            source_citation = (
-                f"\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                f"📚 **NCERT Source Traceability:**\n"
-                f"• **Source:** {top.get('source', f'NCERT Biology {chap_name}')}\n"
-                f"• **Section / Chunk:** {top.get('section', c_id)}\n"
-                f"• **Match Confidence:** {top['confidence']} (Score: {top['hybrid_score']})\n\n"
-                f"💬 *Ask any follow-up question or type 'Give me 3 questions on it' to test yourself!*"
-            )
-            source_mode = "local_plus_llm" if is_partial_evidence else "local_ncert"
+            source_mode = "local_plus_llm" if is_partial_evidence else "api_grounded"
             fallback_tier = "tier_2" if is_partial_evidence else "tier_1"
             out = {
-                "reply": api_reply + compare_block + source_citation,
+                "reply": api_reply + compare_block,
                 "mode": "api_grounded",
                 "source_mode": source_mode,
                 "fallback_tier": fallback_tier,

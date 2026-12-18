@@ -597,8 +597,20 @@ tbody tr:hover { background:var(--ylight); }
 .notif-panel { position:absolute; top:38px; right:0; width:300px; max-height:340px; overflow-y:auto; background:var(--sur); border:2px solid var(--ink); border-radius:var(--rs); box-shadow:5px 5px 0 var(--ink); z-index:200; padding:8px; }
 /* Phase 9: markdown + citation chips in chat */
 .cite-chip { display:inline-block; padding:1px 8px; margin:0 2px; border:1.5px solid var(--ink); border-radius:99px; background:var(--ylight); font-size:.7rem; font-weight:800; white-space:nowrap; }
-.md-list { margin:6px 0 6px 18px; } .md-list li { margin-bottom:3px; }
-.md-h2 { font-size:.95rem; display:block; margin:8px 0 4px; } .md-h3 { font-size:.88rem; display:block; margin:6px 0 3px; }
+.md-list { margin:6px 0 8px 18px; line-height:1.55; } .md-list li { margin-bottom:4px; }
+.md-h2 { font-size:.98rem; font-weight:800; display:block; margin:12px 0 5px; color:var(--ink); border-left:3.5px solid var(--y); padding-left:8px; }
+.md-h3 { font-size:.9rem; font-weight:800; display:block; margin:10px 0 4px; color:var(--ink); }
+.ai-hr { border:0; border-top:1.5px dashed rgba(10,10,10,.18); margin:10px 0; }
+.ai-table { width:100%; border-collapse:collapse; margin:8px 0; font-size:.82rem; border:1.5px solid var(--ink); border-radius:6px; overflow:hidden; }
+.ai-table th { background:var(--ylight); color:var(--ink); font-weight:800; text-align:left; padding:6px 9px; border-bottom:1.5px solid var(--ink); border-right:1px solid rgba(10,10,10,.15); }
+.ai-table td { padding:6px 9px; border-bottom:1px solid rgba(10,10,10,.12); border-right:1px solid rgba(10,10,10,.12); vertical-align:top; }
+.ai-meta-row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; padding-bottom:6px; border-bottom:1.5px solid rgba(10,10,10,.1); flex-wrap:wrap; }
+.ai-meta-brand { font-size:.76rem; font-weight:800; color:var(--ink); display:inline-flex; align-items:center; gap:5px; }
+.ai-meta-pill { font-size:.66rem; font-weight:800; padding:2px 8px; border-radius:99px; border:1.5px solid var(--ink); background:var(--ylight); color:var(--ink); letter-spacing:.02em; }
+.ai-meta-pill.grounded { background:#dcfce7; border-color:#166534; color:#166534; }
+.ai-actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:10px; padding-top:8px; border-top:1px dashed rgba(10,10,10,.15); }
+.ai-chip-btn { background:var(--sur); border:1.5px solid var(--ink); border-radius:99px; padding:3px 10px; font-size:.72rem; font-weight:700; cursor:pointer; color:var(--ink); transition:all .15s; display:inline-flex; align-items:center; gap:4px; }
+.ai-chip-btn:hover { background:var(--y); transform:translateY(-1px); }
 .bubble code { background:var(--ylight); border:1px solid var(--bdr); border-radius:4px; padding:0 4px; font-size:.78rem; }
 /* Phase 6: flashcard flip + review feedback */
 .fc-flip { transition:transform .35s ease, background .3s ease; transform-style:preserve-3d; }
@@ -5403,7 +5415,12 @@ async function sendChat(retryText) {
           }
         }
       }
-      appendMsg(formatAIReply(replyToDisplay), 'ai');
+      appendMsg(formatAIReply(replyToDisplay), 'ai', {
+        source_mode: data.source_mode,
+        confidence: data.confidence,
+        title: data.title || msg,
+        model_used: data.model_used
+      });
       if (data.mcqs && data.mcqs.length) renderChatMCQs(data.mcqs);
       chatHistory.push({ role: 'user', content: sendMsg }, { role: 'assistant', content: replyToDisplay });
     } else {
@@ -5499,15 +5516,41 @@ function formatAIReply(text) {
     var lab = (label || code).substring(0, 60);
     return '<span class="cite-chip" title="NCERT evidence ' + code + '">📖 ' + lab + '</span>';
   });
-  // Headings, bold, italic, inline code (order matters; all on escaped text).
+  // Clean simple LaTeX chemical/math spans like $CO_2$, $FADH_2$, $NADH$ -> CO₂, FADH₂, NADH
+  esc = esc.replace(/\$([^$\n]{1,60})\$/g, function(m, inner) {
+    return inner.replace(/_\{?(\d+)\}?/g, '<sub>$1</sub>').replace(/\^\{?([+-]?\d*[+-]?)\}?/g, '<sup>$1</sup>');
+  });
+  // Horizontal rules & Headings, bold, italic, inline code (order matters; all on escaped text).
+  esc = esc.replace(/^[━─\-]{3,}$/gm, '<hr class="ai-hr">');
   esc = esc.replace(/^### (.*)$/gm, '<strong class="md-h3">$1</strong>');
   esc = esc.replace(/^## (.*)$/gm, '<strong class="md-h2">$1</strong>');
   esc = esc.replace(/\*\*([^*]{1,200})\*\*/g, '<strong>$1</strong>');
   esc = esc.replace(/(^|[\s(])\*([^*\n]{1,200})\*/g, '$1<em>$2</em>');
   esc = esc.replace(/`([^`\n]{1,120})`/g, '<code>$1</code>');
-  // Lists: consecutive "- " / "1. " lines become <ul>/<ol>.
+  // Lists & Markdown tables: consecutive "- " / "1. " lines become <ul>/<ol>, "| ... |" becomes <table>.
   var lines = esc.split('\n'), out = [], i = 0;
   while (i < lines.length) {
+    if (/^\s*\|.+\|\s*$/.test(lines[i])) {
+      var tblRows = [];
+      while (i < lines.length && /^\s*\|.+\|\s*$/.test(lines[i])) {
+        tblRows.push(lines[i].trim()); i++;
+      }
+      if (tblRows.length >= 2 && /^\|[\s:|-]+\|$/.test(tblRows[1])) {
+        var parseCells = function(r) { return r.slice(1, -1).split('|').map(function(c) { return c.trim(); }); };
+        var hdr = parseCells(tblRows[0]);
+        var htmlTbl = '<table class="ai-table"><thead><tr>' + hdr.map(function(h){ return '<th>' + h + '</th>'; }).join('') + '</tr></thead><tbody>';
+        for (var r = 2; r < tblRows.length; r++) {
+          var cells = parseCells(tblRows[r]);
+          htmlTbl += '<tr>' + cells.map(function(c){ return '<td>' + c + '</td>'; }).join('') + '</tr>';
+        }
+        htmlTbl += '</tbody></table>';
+        out.push(htmlTbl);
+        continue;
+      } else {
+        out.push.apply(out, tblRows);
+        continue;
+      }
+    }
     if (/^\s*[-•] /.test(lines[i])) {
       out.push('<ul class="md-list">');
       while (i < lines.length && /^\s*[-•] /.test(lines[i])) {
@@ -5527,8 +5570,8 @@ function formatAIReply(text) {
   esc = out.join('\n');
   // Markdown links [text](url) -> safe anchor (same-origin or http(s) only).
   esc = esc.replace(/\[([^\]]{1,80})\]\((\/[^\s)]+|https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-  // Never emit <br> directly between block tags (keeps <ul>/<ol> clean).
-  esc = esc.replace(/>\n</g, '><');
+  // Never emit <br> directly between block tags (keeps <ul>/<ol>/<table>/<hr> clean).
+  esc = esc.replace(/>\n</g, '><').replace(/(<\/(?:ul|ol|table|strong)>|<hr class="ai-hr">)\n/g, '$1');
   return esc.replace(/\n/g, '<br>');
 }
 
@@ -5607,18 +5650,49 @@ function speakMessage(msgId, btn) {
   window.speechSynthesis.speak(utterance);
 }
 
-function appendMsg(text, role) {
+function copyAIMessage(msgId) {
+  var el = document.getElementById(msgId);
+  if (!el) return;
+  var clone = (el.querySelector('.bubble') || el).cloneNode(true);
+  clone.querySelectorAll('.ai-actions, .ai-meta-row, .tts-bar, button').forEach(function(n) { n.remove(); });
+  var txt = (clone.textContent || '').trim();
+  if (navigator.clipboard && txt) {
+    navigator.clipboard.writeText(txt).then(function() { toast('Copied answer!', 's'); }).catch(function() {});
+  }
+}
+
+function quickFollowUp(promptText) {
+  var inp = document.getElementById('chatIn');
+  if (inp) inp.value = promptText;
+  sendChat(promptText);
+}
+
+function appendMsg(text, role, meta) {
   var msgs = document.getElementById('chatMsgs');
   var userName = (DB.currentUser && DB.currentUser.name) ? DB.currentUser.name : 'User';
   var av = role === 'ai' ? 'AI' : (userName[0] || 'U').toUpperCase();
   var msgId = 'msg-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7);
 
-  var ttsHtml = '';
+  var metaHtml = '';
+  var actionsHtml = '';
   if (role === 'ai') {
-    ttsHtml = '<div class="tts-bar"><button type="button" class="btn-tts" onclick="speakMessage(\'' + msgId + '\', this)" title="Listen to Dr. Arya"><span class="tts-icon">🔊</span> <span class="tts-label">Listen</span></button></div>';
+    if (meta && (meta.source_mode || meta.confidence)) {
+      var isGrounded = meta.source_mode === 'api_grounded' || meta.source_mode === 'local_grounded';
+      var badgeCls = isGrounded ? 'ai-meta-pill grounded' : 'ai-meta-pill';
+      var badgeTxt = (isGrounded ? '📖 NCERT Grounded' : '✨ AI Mentor') + (meta.confidence ? ' • ' + escHtml(meta.confidence) : '');
+      metaHtml = '<div class="ai-meta-row"><span class="ai-meta-brand">👩‍⚕️ Dr. Arya</span><span class="' + badgeCls + '">' + badgeTxt + '</span></div>';
+    }
+    var topicHint = (meta && meta.title) ? String(meta.title).replace(/['"\\]/g, '').substring(0, 60) : 'this topic';
+    actionsHtml = '<div class="ai-actions">' +
+      '<button type="button" class="btn-tts" onclick="speakMessage(\'' + msgId + '\', this)" title="Listen to Dr. Arya"><span class="tts-icon">🔊</span> <span class="tts-label">Listen</span></button>' +
+      '<button type="button" class="ai-chip-btn" onclick="copyAIMessage(\'' + msgId + '\')">📋 Copy</button>' +
+      '<button type="button" class="ai-chip-btn" onclick="quickFollowUp(\'Give me 3 NEET MCQs on ' + escHtml(topicHint) + '\')">⚡ 3 MCQs</button>' +
+      '<button type="button" class="ai-chip-btn" onclick="quickFollowUp(\'Explain this more simply step by step\')">🪜 Simplify</button>' +
+      '<button type="button" class="ai-chip-btn" onclick="quickFollowUp(\'Give me 3 assertion-reason and NEET traps on this\')">🎯 NEET Traps</button>' +
+      '</div>';
   }
 
-  msgs.innerHTML += '<div class="chat-msg ' + role + '" id="' + msgId + '"><div class="chat-av ' + (role === 'ai' ? 'ai' : 'usr') + '">' + av + '</div><div class="bubble">' + text + ttsHtml + '</div></div>';
+  msgs.innerHTML += '<div class="chat-msg ' + role + '" id="' + msgId + '"><div class="chat-av ' + (role === 'ai' ? 'ai' : 'usr') + '">' + av + '</div><div class="bubble">' + metaHtml + text + actionsHtml + '</div></div>';
   msgs.scrollTop = msgs.scrollHeight;
 }
 
@@ -6864,6 +6938,8 @@ try {
     window.logout = logout;
     window.startTest = startTest;
     window.sendChat = sendChat;
+    window.copyAIMessage = copyAIMessage;
+    window.quickFollowUp = quickFollowUp;
     window.toggleVoiceInput = toggleVoiceInput;
     window.selectOpt = selectOpt;
     window.nextQ = nextQ;
