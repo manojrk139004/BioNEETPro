@@ -49,9 +49,32 @@ from collections import OrderedDict
 # Fast Circuit Breaker for External API (prevents repeatedly waiting on dead/slow endpoints)
 _api_circuit_breaker_until = 0.0
 _HTTP_SESSION = requests.Session()
+try:
+    from requests.adapters import HTTPAdapter
+    _adapter = HTTPAdapter(pool_connections=10, pool_maxsize=10)
+    _HTTP_SESSION.mount("https://", _adapter)
+    _HTTP_SESSION.mount("http://", _adapter)
+except Exception:
+    pass
+_NARA_SESSION_TTL = 600.0  # 10-minute TCP/TLS keep-alive window
+_nara_last_warm_at = 0.0
 _LLM_CACHE: OrderedDict = OrderedDict()
 _LLM_CACHE_LOCK = threading.Lock()
 _LLM_CACHE_MAX = 64
+
+def _ensure_nara_session():
+    """Keep TCP/TLS session to Nara Router warm across 10-minute study windows."""
+    global _nara_last_warm_at
+    now = time.time()
+    if now - _nara_last_warm_at < _NARA_SESSION_TTL:
+        return
+    _nara_last_warm_at = now
+    def _warm():
+        try:
+            _HTTP_SESSION.get(f"{OPENROUTER_BASE_URL}/models", timeout=3.0)
+        except Exception:
+            pass
+    threading.Thread(target=_warm, daemon=True).start()
 
 def is_api_circuit_broken() -> bool:
     if _is_testing():
@@ -849,6 +872,7 @@ class AdaptiveBiologyTutor:
 
         for model in self._model_chain():
             try:
+                _ensure_nara_session()
                 resp = _HTTP_SESSION.post(
                     f"{OPENROUTER_BASE_URL}/chat/completions",
                     headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
@@ -983,6 +1007,7 @@ class AdaptiveBiologyTutor:
 
         for model in self._model_chain():
             try:
+                _ensure_nara_session()
                 resp = _HTTP_SESSION.post(
                     f"{OPENROUTER_BASE_URL}/chat/completions",
                     headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},

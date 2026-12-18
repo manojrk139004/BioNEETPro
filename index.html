@@ -2577,9 +2577,28 @@ if (window.BIONEET_AI_BACKEND_URL) {
   __bioneetBackend = 'http://127.0.0.1:5000';
 }
 const AI_BACKEND_URL = __bioneetBackend;
-// Silent background pre-warm so Render wakes up before the student asks their first doubt
+// 10-minute keep-alive session: opens on first AI interaction, stays warm for 10 mins,
+// and re-opens automatically on the next AI request after expiry.
+var __aiKeepAliveTimer = null;
+var __aiSessionExpiresAt = 0;
+function touchAISession() {
+  var isFirstOpen = Date.now() > __aiSessionExpiresAt;
+  __aiSessionExpiresAt = Date.now() + 10 * 60 * 1000;
+  if (isFirstOpen) {
+    try { fetch(AI_BACKEND_URL + '/api/health').catch(function(){}); } catch(e) {}
+  }
+  if (__aiKeepAliveTimer) return;
+  __aiKeepAliveTimer = setInterval(function() {
+    if (Date.now() > __aiSessionExpiresAt) {
+      clearInterval(__aiKeepAliveTimer);
+      __aiKeepAliveTimer = null;
+      return;
+    }
+    try { fetch(AI_BACKEND_URL + '/api/health').catch(function(){}); } catch(e) {}
+  }, 3 * 60 * 1000);
+}
 if (AI_BACKEND_URL.indexOf('onrender.com') !== -1) {
-  setTimeout(function() { try { fetch(AI_BACKEND_URL + '/api/health').catch(function(){}); } catch(e) {} }, 250);
+  setTimeout(function() { touchAISession(); }, 250);
 }
 async function apiFetch(url, options = {}) {
   const headers = Object.assign({}, options.headers || {});
@@ -5365,6 +5384,7 @@ function retryLastChat() {
 
 async function sendChat(retryText) {
   if (window.__bioneetSending) return; // no double-send (Enter on focused Send button + input handler)
+  if (typeof touchAISession === 'function') touchAISession();
   var inp = document.getElementById('chatIn');
   var wrap = document.querySelector('.chat-wrap');
   var sendBtn = document.getElementById('sendBtn');
