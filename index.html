@@ -630,7 +630,7 @@ body.exam-mode #testSub,
 body.exam-mode #qCh,
 body.exam-mode #gNav, body.exam-mode #sNav, body.exam-mode #aNav { display:none !important; }
 body.exam-mode #qCard { box-shadow:6px 6px 0 var(--ink); }
-body.exam-mode::before { content:'🔒 EXAM MODE — switching tabs auto-submits your test'; display:block; text-align:center; font-size:.74rem; font-weight:800; letter-spacing:.06em; background:var(--y); color:var(--ink); padding:8px; border-bottom:2px solid var(--ink); }
+body.exam-mode::before { content:'🔒 EXAM MODE — 1st tab switch gives a warning; 2nd tab switch auto-submits your test'; display:block; text-align:center; font-size:.74rem; font-weight:800; letter-spacing:.06em; background:var(--y); color:var(--ink); padding:8px; border-bottom:2px solid var(--ink); }
 /* Phase 10: responsive — collapse grids, tables scroll, tap targets grow */
 @media (max-width: 900px) {
   .grid.g4, .grid.g3 { grid-template-columns:repeat(2, 1fr) !important; }
@@ -4604,30 +4604,39 @@ function testIsLive() {
 }
 
 var __lastExamWarnAt = 0;
-function examWarningToast(reason) {
+function handleExamTabSwitch(reason) {
   if (!testIsLive()) return;
-  testState.violations = (testState.violations || 0) + 1;
-  testState.integrity = reason || 'tab-switch';
   var now = Date.now();
-  if (now - __lastExamWarnAt > 3000) {
-    __lastExamWarnAt = now;
-    toast('⚠️ Focus lost during exam — please stay on the test tab.', 'e');
+  // Debounce so simultaneous visibilitychange + window.blur count as 1 switch
+  if (now - __lastExamWarnAt < 1500) return;
+  __lastExamWarnAt = now;
+
+  var prev = Number(testState.violations || 0);
+  if (prev === 0) {
+    testState.violations = 1;
+    testState.integrity = reason || 'tab-switch';
+    toast('⚠️ Warning (1/1): Tab switch detected! Switching tabs again will auto-submit your test.', 'e');
+    return;
   }
+  // 2nd tab switch -> auto-end and submit test
+  testState.submitReason = 'auto_tab_switch';
+  examViolationAutoSubmit(reason || 'tab-switch');
 }
 
 async function examViolationAutoSubmit(reason) {
   if (!testIsLive()) return;
   testState.examArmed = false; // single-fire
-  testState.violations = (testState.violations || 0) + 1;
+  testState.violations = (testState.violations || 1) + 1;
   testState.integrity = reason || 'tab-switch';
-  toast('⚠️ Exam session interrupted — test auto-submitted.', 'e');
+  testState.submitReason = 'auto_tab_switch';
+  toast('🚨 Second tab switch detected — test auto-submitted!', 'e');
   try { await endTest(); } catch (e) { console.error(e); }
 }
 
 document.addEventListener('visibilitychange', function() {
-  if (document.hidden) examWarningToast('tab-switch');
+  if (document.hidden) handleExamTabSwitch('tab-switch');
 });
-window.addEventListener('blur', function() { examWarningToast('window-blur'); });
+window.addEventListener('blur', function() { handleExamTabSwitch('window-blur'); });
 document.addEventListener('fullscreenchange', function() {
   // User pressed Esc / exited fullscreen mid-test (programmatic exits
   // disarm first, so this only fires on manual escape).
@@ -4805,7 +4814,7 @@ function startTimer(secs) {
     var m = Math.floor(remaining/60), s = remaining%60;
     document.getElementById('testTimer').textContent = pad(m) + ':' + pad(s);
     document.getElementById('timerFill').style.width = (remaining/secs*100) + '%';
-    if (remaining <= 0) endTest();
+    if (remaining <= 0) { testState.submitReason = 'time_up'; endTest(); }
   }, 1000);
 }
 
@@ -4834,8 +4843,8 @@ async function endTest() {
   document.getElementById('mcqResult').classList.remove('hidden');
   
   var titles = ['Test Complete! 🎉','Great effort! 💪','Keep practicing! 📚'];
-  document.getElementById('resTitle').textContent = acc >= 70 ? titles[0] : acc >= 50 ? titles[1] : titles[2];
-  document.getElementById('resSub').textContent = acc >= 70 ? "Excellent! You're on track for NEET!" : 'Review weak topics and try again!';
+  document.getElementById('resTitle').textContent = ts.submitReason === 'auto_tab_switch' ? 'Test Auto-Submitted ⚠️' : (acc >= 70 ? titles[0] : acc >= 50 ? titles[1] : titles[2]);
+  document.getElementById('resSub').textContent = ts.submitReason === 'auto_tab_switch' ? 'Auto-submitted after repeated tab switching.' : (acc >= 70 ? "Excellent! You're on track for NEET!" : 'Review weak topics and try again!');
   
   document.getElementById('resNeetScore').textContent = neetScore;
   document.getElementById('resMaxNeetScore').textContent = 'out of ' + maxNeetScore + ' marks';
@@ -4881,6 +4890,7 @@ async function endTest() {
       date: new Date().toDateString(),
       integrity: ts.integrity || 'clean',
       violations: ts.violations || 0,
+      submitReason: ts.submitReason || 'normal',
       questions: testQuestions,
       answers: ts.answers || {}
     };
@@ -6446,8 +6456,13 @@ async function openStudentDetail(id) {
     var d = r.timestamp ? new Date(r.timestamp).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '—';
     var qLen = (r.questions && r.questions.length) ? r.questions.length : total;
     var neetScore = Number.isFinite(Number(r.neetScore)) ? Number(r.neetScore) : correct * 4;
-    return '<tr><td>' + escHtml(d) + '</td><td>' + escHtml(r.chapter || 'Mixed') + '</td><td>' + correct + '/' + total + '</td><td><span class="badge ' + (acc >= 70 ? 'bg-badge' : acc >= 50 ? 'by' : 'br') + '">' + acc + '%</span></td><td><strong>' + neetScore + '</strong></td><td><button class="btn btn-outline btn-sm" style="font-size:.74rem;padding:4px 8px;display:inline-flex;align-items:center;gap:4px" data-inspect-result="' + escHtml(r.id || '') + '" data-inspect-student="' + escHtml(u.id || '') + '" data-inspect-index="' + idx + '">🔍 View MCQs (' + qLen + ')</button></td></tr>';
-  }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:16px">No tests taken yet.</td></tr>';
+    var isAutoSub = r.submitReason === 'auto_tab_switch' || (r.integrity && r.integrity !== 'clean' && Number(r.violations) >= 2);
+    var isTimeUp = r.submitReason === 'time_up';
+    var subBadge = isAutoSub
+      ? '<span class="badge br">🚨 Auto-Submit (Tab Switch)</span>'
+      : (isTimeUp ? '<span class="badge by">⏱️ Time Up</span>' : '<span class="badge bg-badge">✅ Normal Submit</span>');
+    return '<tr><td>' + escHtml(d) + '</td><td>' + escHtml(r.chapter || 'Mixed') + '</td><td>' + correct + '/' + total + '</td><td><span class="badge ' + (acc >= 70 ? 'bg-badge' : acc >= 50 ? 'by' : 'br') + '">' + acc + '%</span></td><td><strong>' + neetScore + '</strong></td><td>' + subBadge + '</td><td><button class="btn btn-outline btn-sm" style="font-size:.74rem;padding:4px 8px;display:inline-flex;align-items:center;gap:4px" data-inspect-result="' + escHtml(r.id || '') + '" data-inspect-student="' + escHtml(u.id || '') + '" data-inspect-index="' + idx + '">🔍 View MCQs (' + qLen + ')</button></td></tr>';
+  }).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:16px">No tests taken yet.</td></tr>';
   document.getElementById('stuMTitle').textContent = (u.name || 'Student') + ' — Full Report';
   document.getElementById('stuMBody').innerHTML =
     '<div style="display:flex;gap:12px;align-items:center;margin-bottom:16px"><div class="avatar" style="width:48px;height:48px;font-size:1rem">' + escHtml((u.name || 'S')[0]) + '</div><div><p style="font-weight:800">' + escHtml(u.name || 'Student') + '</p><p style="font-size:.76rem;color:var(--muted)">' + escHtml(u.email || '') + ' • ' + escHtml(u.target || 'NEET') + ' • Joined ' + escHtml(new Date(u.joined || Date.now()).toLocaleDateString('en-IN')) + ' • Last active ' + escHtml(timeAgo(st.lastActive)) + '</p></div></div>' +
@@ -6458,7 +6473,7 @@ async function openStudentDetail(id) {
     '<div class="stat-card"><div class="stat-info"><h3 id="stuMPred">…</h3><p>Predicted /720</p></div></div></div>' +
     '<h4 style="font-weight:800;font-size:.86rem;margin-bottom:10px">Weakest Chapters First</h4><div style="margin-bottom:16px">' + chapRows + '</div>' +
     '<h4 style="font-weight:800;font-size:.86rem;margin-bottom:10px">All Test Reports (' + myR.length + ')</h4>' +
-    '<div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Chapter</th><th>Score</th><th>Accuracy</th><th>NEET</th><th>MCQ Answers</th></tr></thead><tbody>' + testRows + '</tbody></table></div>';
+    '<div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Chapter</th><th>Score</th><th>Accuracy</th><th>NEET</th><th>Submission</th><th>MCQ Answers</th></tr></thead><tbody>' + testRows + '</tbody></table></div>';
   document.querySelectorAll('#stuMBody [data-inspect-index]').forEach(function(button) {
     button.addEventListener('click', function() {
       inspectStudentTest(button.dataset.inspectResult, button.dataset.inspectStudent, button.dataset.inspectIndex);
@@ -6505,8 +6520,10 @@ function inspectStudentTest(resultId, studentId, fallbackIndex) {
   var scoreEl = document.getElementById('testInspectScoreSummary');
 
   var studentName = (u ? u.name : (r.name || r.email || 'Student'));
+  var isAutoSub = r.submitReason === 'auto_tab_switch' || (r.integrity && r.integrity !== 'clean' && Number(r.violations) >= 2);
+  var subLabel = isAutoSub ? '🚨 Auto-Submitted (Tab Switch)' : (r.submitReason === 'time_up' ? '⏱️ Time Up' : '✅ Normal Submit');
   titleEl.textContent = '📝 Test Review — ' + (r.chapter || 'Biology Mock Test');
-  subEl.textContent = studentName + ' (' + (r.email || '') + ') • ' + (r.date || new Date(r.timestamp || Date.now()).toDateString());
+  subEl.textContent = studentName + ' (' + (r.email || '') + ') • ' + (r.date || new Date(r.timestamp || Date.now()).toDateString()) + ' • ' + subLabel;
 
   var qs = r.questions || [];
   if (!qs.length) {
