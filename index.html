@@ -2373,6 +2373,10 @@ canvas#hero3d {
           <div class="tbl-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>When</th></tr></thead><tbody id="aRecentLogins"></tbody></table></div>
         </div>
         <div class="card" style="grid-column:1/-1">
+          <h3 style="font-weight:800;font-size:.95rem;margin-bottom:16px">📝 Recent Test Submissions (Scores, Mode &amp; MCQ Breakdown)</h3>
+          <div class="tbl-wrap"><table><thead><tr><th>Student</th><th>Chapter</th><th>Score</th><th>NEET</th><th>Submission</th><th>When</th><th>Inspect</th></tr></thead><tbody id="aRecentTests"></tbody></table></div>
+        </div>
+        <div class="card" style="grid-column:1/-1">
           <h3 style="font-weight:800;font-size:.95rem;margin-bottom:16px">Platform Activity</h3>
           <div class="perf-chart" id="adminChart"></div>
           <div style="margin-top:18px;padding-top:14px;border-top:2px solid var(--bdr)">
@@ -6336,6 +6340,34 @@ function renderAdmin() {
     else logins.innerHTML = logged.map(u => '<tr><td><strong>' + escHtml(u.name || 'Student') + '</strong></td><td>' + escHtml(u.email || '') + '</td><td>' + escHtml(timeAgo(u.lastLoginAt)) + (u.loginCount ? ' • #' + Number(u.loginCount) : '') + '</td></tr>').join('');
   }
 
+  var recentTestsEl = document.getElementById('aRecentTests');
+  if (recentTestsEl) {
+    var recentTests = (DB.results || []).slice().sort((a, b) => new Date(b.timestamp || b.date || 0) - new Date(a.timestamp || a.date || 0)).slice(0, 15);
+    if (!recentTests.length) {
+      recentTestsEl.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:16px">No test submissions recorded yet</td></tr>';
+    } else {
+      recentTestsEl.innerHTML = recentTests.map(r => {
+        var c = Number(r.correct) || 0;
+        var t = Number(r.total) || 0;
+        var acc = t ? Math.round(c / t * 100) : 0;
+        var neet = Number.isFinite(Number(r.neetScore)) ? Number(r.neetScore) : c * 4;
+        var isAutoSub = r.submitReason === 'auto_tab_switch' || (r.integrity && r.integrity !== 'clean' && Number(r.violations) >= 2);
+        var isTimeUp = r.submitReason === 'time_up';
+        var subBadge = isAutoSub
+          ? '<span class="badge br">🚨 Auto-Submit (Tab Switch)</span>'
+          : (isTimeUp ? '<span class="badge by">⏱️ Time Up</span>' : '<span class="badge bg-badge">✅ Normal Submit</span>');
+        var qLen = (r.questions && r.questions.length) ? r.questions.length : t;
+        var stuId = r.uid || r.userId || '';
+        return '<tr><td><strong>' + escHtml(r.name || 'Student') + '</strong><br><span style="font-size:.72rem;color:var(--muted)">' + escHtml(r.email || '') + '</span></td><td>' + escHtml(r.chapter || 'Mixed') + '</td><td>' + c + '/' + t + ' <span class="badge ' + (acc >= 70 ? 'bg-badge' : acc >= 50 ? 'by' : 'br') + '">' + acc + '%</span></td><td><strong>' + neet + '</strong></td><td>' + subBadge + '</td><td>' + escHtml(timeAgo(r.timestamp || r.date)) + '</td><td><button class="btn btn-outline btn-sm" style="font-size:.74rem;padding:4px 8px" data-inspect-recent="' + escHtml(r.id || '') + '" data-inspect-stu="' + escHtml(stuId) + '">🔍 MCQs (' + qLen + ')</button></td></tr>';
+      }).join('');
+      recentTestsEl.querySelectorAll('[data-inspect-recent]').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          inspectStudentTest(btn.dataset.inspectRecent, btn.dataset.inspectStu);
+        });
+      });
+    }
+  }
+
  
 renderWeekChartCorrect('adminChart', DB.results); 
   renderAdminChPerf();
@@ -7167,9 +7199,9 @@ async function syncData(force = false) {
       try { localStorage.setItem('__lastCloudSyncAt', String(Date.now())); } catch (e) {}
     }
 
-    // Background MCQ sync: non-blocking so page loads in < 250ms!
+    // Background MCQ sync: only fetch 2,500+ MCQs if local bank is missing or user explicitly forced Sync Now.
     var needsMCQSync = (!DB.mcqs || DB.mcqs.length < 500);
-    if (needsMCQSync || currentPage === 'admin-mcq') {
+    if (needsMCQSync || force) {
       getDocs(collection(db, "mcqs"))
         .then(mcqSnap => {
           if (!mcqSnap.empty) {
