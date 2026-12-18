@@ -48,6 +48,10 @@ from collections import OrderedDict
 
 # Fast Circuit Breaker for External API (prevents repeatedly waiting on dead/slow endpoints)
 _api_circuit_breaker_until = 0.0
+_HTTP_SESSION = requests.Session()
+_LLM_CACHE: OrderedDict = OrderedDict()
+_LLM_CACHE_LOCK = threading.Lock()
+_LLM_CACHE_MAX = 64
 
 def is_api_circuit_broken() -> bool:
     if _is_testing():
@@ -664,10 +668,10 @@ class AdaptiveBiologyTutor:
         if is_nara:
             legacy_or_or = ("agnes-2.5-flash", "agnes-2.0-flash", "minimax-m3-free", "gpt-4o-mini")
             if not env_model or env_model in legacy_or_or or env_model.endswith(":free"):
-                primary = "glm-5.3-flash-free"
+                primary = "mistral-medium-free"
             else:
                 primary = env_model
-            backup = "mistral-medium-free" if primary != "mistral-medium-free" else "glm-5.3-flash-free"
+            backup = "glm-5.3-flash-free" if primary != "glm-5.3-flash-free" else "mistral-medium-free"
             return list(dict.fromkeys([primary, backup]))
 
         primary = env_model or "google/gemini-2.0-flash-lite:free"
@@ -835,12 +839,20 @@ class AdaptiveBiologyTutor:
                                  "content": str(turn.get("content", ""))[:500]})
         messages.append({"role": "user", "content": structured_query})
 
+        cache_key = None
+        if not history:
+            cache_key = ("rag", query.strip().lower(), strategy, bool(is_partial), top_evidence.get("concept_id", ""))
+            with _LLM_CACHE_LOCK:
+                if cache_key in _LLM_CACHE:
+                    _LLM_CACHE.move_to_end(cache_key)
+                    return _LLM_CACHE[cache_key]
+
         for model in self._model_chain():
             try:
-                resp = requests.post(
+                resp = _HTTP_SESSION.post(
                     f"{OPENROUTER_BASE_URL}/chat/completions",
                     headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
-                    json={"model": model, "messages": messages, "max_tokens": 900, "temperature": 0.2},
+                    json={"model": model, "messages": messages, "max_tokens": 550, "temperature": 0.2},
                     timeout=15.0,
                 )
                 if resp.status_code in (401, 402, 429):
@@ -864,7 +876,14 @@ class AdaptiveBiologyTutor:
                 header = (
                     f"👩‍⚕️ **Dr. Arya (AI Biology Mentor) — [{tag} • {strategy.replace('_', ' ').title()}]:**\n\n"
                 )
-                return header + content
+                result_text = header + content
+                if cache_key:
+                    with _LLM_CACHE_LOCK:
+                        _LLM_CACHE[cache_key] = result_text
+                        _LLM_CACHE.move_to_end(cache_key)
+                        while len(_LLM_CACHE) > _LLM_CACHE_MAX:
+                            _LLM_CACHE.popitem(last=False)
+                return result_text
             except Exception:
                 continue
 
@@ -964,10 +983,10 @@ class AdaptiveBiologyTutor:
 
         for model in self._model_chain():
             try:
-                resp = requests.post(
+                resp = _HTTP_SESSION.post(
                     f"{OPENROUTER_BASE_URL}/chat/completions",
                     headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
-                    json={"model": model, "messages": messages, "max_tokens": 850, "temperature": 0.3},
+                    json={"model": model, "messages": messages, "max_tokens": 550, "temperature": 0.3},
                     timeout=15.0,
                 )
                 if resp.status_code in (401, 402, 429):

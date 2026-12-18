@@ -2577,6 +2577,10 @@ if (window.BIONEET_AI_BACKEND_URL) {
   __bioneetBackend = 'http://127.0.0.1:5000';
 }
 const AI_BACKEND_URL = __bioneetBackend;
+// Silent background pre-warm so Render wakes up before the student asks their first doubt
+if (AI_BACKEND_URL.indexOf('onrender.com') !== -1) {
+  setTimeout(function() { try { fetch(AI_BACKEND_URL + '/api/health').catch(function(){}); } catch(e) {} }, 250);
+}
 async function apiFetch(url, options = {}) {
   const headers = Object.assign({}, options.headers || {});
   try {
