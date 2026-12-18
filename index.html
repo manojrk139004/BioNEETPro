@@ -5389,7 +5389,8 @@ async function sendChat(retryText) {
   msgs.scrollTop = msgs.scrollHeight;
 
   var controller = new AbortController();
-  var timeoutId = setTimeout(function() { controller.abort(); }, 20000);
+  var wakeTimer = setTimeout(function() { if (sendBtn) sendBtn.textContent = 'Waking AI...'; }, 4000);
+  var timeoutId = setTimeout(function() { controller.abort(); }, 60000);
   try {
     const response = await apiFetch(`${AI_BACKEND_URL}/chat`, {
       method: "POST",
@@ -5424,16 +5425,17 @@ async function sendChat(retryText) {
       if (data.mcqs && data.mcqs.length) renderChatMCQs(data.mcqs);
       chatHistory.push({ role: 'user', content: sendMsg }, { role: 'assistant', content: replyToDisplay });
     } else {
-      appendMsg(localTutorFallback(msg, data.error), 'ai');
+      appendMsg(localTutorFallback(msg, data.error), 'ai', { isError: true });
     }
   } catch (error) {
     window.__bioneetLastApiTime = Date.now();
     document.getElementById(typingId)?.remove();
     var errReason = (error && error.name === 'AbortError')
-      ? 'Request timed out after 20s — backend may be waking up or busy.'
+      ? 'Request timed out after 60s — backend may be waking up or busy.'
       : ('Backend unreachable at ' + AI_BACKEND_URL + (error && error.message ? ' (' + error.message + ').' : '.'));
-    appendMsg(localTutorFallback(msg, errReason), 'ai');
+    appendMsg(localTutorFallback(msg, errReason), 'ai', { isError: true });
   } finally {
+    clearTimeout(wakeTimer);
     clearTimeout(timeoutId);
     if (sendBtn) sendBtn.textContent = 'Send →';
     if (wrap) wrap.classList.remove('loading');
@@ -5675,7 +5677,7 @@ function appendMsg(text, role, meta) {
 
   var metaHtml = '';
   var actionsHtml = '';
-  if (role === 'ai') {
+  if (role === 'ai' && !(meta && meta.isError)) {
     if (meta && (meta.source_mode || meta.confidence)) {
       var isGrounded = meta.source_mode === 'api_grounded' || meta.source_mode === 'local_grounded';
       var badgeCls = isGrounded ? 'ai-meta-pill grounded' : 'ai-meta-pill';
