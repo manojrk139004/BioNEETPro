@@ -40,7 +40,7 @@ OPENROUTER_BASE_URL = os.environ.get("OPENROUTER_BASE_URL") or os.environ.get("A
 if not OPENROUTER_BASE_URL:
     OPENROUTER_BASE_URL = "https://router.bynara.id/v1" if OPENROUTER_KEY and OPENROUTER_KEY.startswith("sk-nry-") else "https://openrouter.ai/api/v1"
 OPENROUTER_BASE_URL = OPENROUTER_BASE_URL.rstrip("/")
-OPENROUTER_MODEL = os.environ.get("OPENROUTER_MODEL", "gpt-4o-mini")
+OPENROUTER_MODEL = os.environ.get("OPENROUTER_MODEL", "google/gemini-2.0-flash-lite:free")
 
 import time
 import threading
@@ -656,19 +656,20 @@ class AdaptiveBiologyTutor:
         return q2
 
     def _model_chain(self) -> List[str]:
-        """Working models first; dead routes removed. Graceful multi-model failover."""
-        chain = []
-        if OPENROUTER_MODEL and OPENROUTER_MODEL != "agnes-2.0-flash":
-            chain.append(OPENROUTER_MODEL)
-        if OPENROUTER_KEY and OPENROUTER_KEY.startswith("sk-nry-"):
-            chain.extend(["agnes-2.5-flash"])
-        else:
-            chain.extend([
-                "google/gemini-2.0-flash-lite:free",
-                "meta-llama/llama-3.3-70b-instruct:free",
-                "openai/gpt-4o-mini"
-            ])
-        return list(dict.fromkeys([m for m in chain if m and m != "minimax-m3-free" and m != "agnes-2.0-flash"]))
+        """Read OPENROUTER_MODEL from env (defaulting to a fast :free model) plus one backup :free model."""
+        primary = (os.environ.get("OPENROUTER_MODEL") or "google/gemini-2.0-flash-lite:free").strip()
+        if primary in ("minimax-m3-free", "agnes-2.0-flash"):
+            primary = "google/gemini-2.0-flash-lite:free"
+        backup = (
+            "google/gemini-2.0-flash-lite:free"
+            if primary == "meta-llama/llama-3.3-70b-instruct:free"
+            else "meta-llama/llama-3.3-70b-instruct:free"
+        )
+        chain = [primary, backup]
+        api_key = os.environ.get("OPENROUTER_API_KEY") or os.environ.get("OPENROUTER_KEY") or OPENROUTER_KEY
+        if api_key and api_key.startswith("sk-nry-"):
+            chain.append("agnes-2.5-flash")
+        return list(dict.fromkeys([m for m in chain if m]))
 
     def check_chain_health(self) -> Dict[str, bool]:
         """Non-blocking startup health check for models in the chain."""
@@ -677,10 +678,57 @@ class AdaptiveBiologyTutor:
             health[m] = True  # Model is configured and ready in chain
         return health
 
+    def _is_clean_ocr_chunk(self, chunk: Dict[str, Any]) -> bool:
+        """Reject NCERT chunks with U+FFFD replacement chars or excessive non-sentence OCR figure labels."""
+        if not isinstance(chunk, dict):
+            return False
+        fields = [
+            str(chunk.get("title", "") or ""),
+            str(chunk.get("section", "") or ""),
+            str(chunk.get("definition", "") or ""),
+            str(chunk.get("mechanism_steps", "") or ""),
+            str(chunk.get("neet_traps", "") or ""),
+        ]
+        for fig in (chunk.get("figures") or []):
+            if isinstance(fig, dict):
+                fields.append(str(fig.get("caption", "") or ""))
+        combined = "\n".join(fields)
+        if "\ufffd" in combined:
+            return False
+
+        main_text = "\n".join([fields[2], fields[3]]).strip()
+        if not main_text:
+            return True
+
+        fig_refs = re.findall(r"\bfig(?:ure)?\.?\s*\d+(?:\.\d+)*\b", main_text, re.IGNORECASE)
+        label_tokens = re.findall(
+            r"(?:\bfig(?:ure)?\.?\s*\d+(?:\.\d+)*\b|\([a-z0-9]{1,3}\))",
+            main_text,
+            re.IGNORECASE,
+        )
+        sentences = [s for s in re.split(r"[.!?]+", main_text) if len(s.split()) >= 5]
+        words = main_text.split()
+
+        if len(fig_refs) >= 3 and len(sentences) <= 1:
+            return False
+        if len(label_tokens) >= 4 and (len(words) / max(len(label_tokens), 1)) < 12:
+            return False
+
+        lines = [ln.strip() for ln in re.split(r"[\r\n]+", main_text) if ln.strip()]
+        if len(lines) >= 4:
+            short_label_lines = sum(
+                1 for ln in lines if len(ln.split()) <= 4 and not ln.endswith((".", "?", "!"))
+            )
+            if (short_label_lines / len(lines)) >= 0.6 and len(sentences) <= 1:
+                return False
+
+        return True
+
     def _evidence_pack(self, results) -> str:
         """Top-4 full evidence pack: definitions + mechanisms + traps + figures + both compare sides."""
+        clean_results = [r for r in (results or []) if self._is_clean_ocr_chunk(r)]
         blocks = []
-        for i, r in enumerate((results or [])[:4]):
+        for i, r in enumerate(clean_results[:4]):
             title = str(r.get("title", ""))
             source = str(r.get("source", "NCERT Biology"))
             section = str(r.get("section", r.get("topic", "")))
@@ -784,7 +832,7 @@ class AdaptiveBiologyTutor:
                     f"{OPENROUTER_BASE_URL}/chat/completions",
                     headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
                     json={"model": model, "messages": messages, "max_tokens": 900, "temperature": 0.2},
-                    timeout=2.0,
+                    timeout=15.0,
                 )
                 if resp.status_code in (401, 402, 403, 429):
                     trip_api_circuit_breaker(60.0)
@@ -874,17 +922,16 @@ class AdaptiveBiologyTutor:
                 })
         messages.append({"role": "user", "content": structured_query})
 
-        sanitized_fallback = None
-        sanitized_model = None
+        validation_failed = False
 
         def _build_tier3_payload(content_text: str, used_model: str) -> Dict[str, Any]:
             header = (
-                f"👩‍⚕️ **Dr. Arya (AI Biology Mentor) — [NCERT Biology Curriculum • External Verified Fallback]:**\n\n"
+                f"👩‍⚕️ **Dr. Arya (AI Biology Mentor) — [NCERT Biology Syllabus • General AI Response]:**\n\n"
             )
             footer = (
                 f"\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                f"📚 **NCERT Source Reference:**\n"
-                f"• **Source:** NCERT Biology Standard Curriculum (Verified External Knowledge)\n"
+                f"📚 **Provenance Note:**\n"
+                f"• **Source:** General NCERT Biology Curriculum (ungrounded — no direct local textbook chunk matched)\n"
                 f"• **Coverage Status:** High-Yield NEET Concept Breakdown\n\n"
                 f"💬 *Ask any follow-up question or type 'Give me 3 questions on it' to test yourself!*"
             )
@@ -898,8 +945,8 @@ class AdaptiveBiologyTutor:
                 "fallback_tier": "tier_3",
                 "model_used": used_model,
                 "status": "success",
-                "confidence": "HIGH",
-                "hybrid_score": 1.0,
+                "confidence": "MODERATE",
+                "hybrid_score": None,
                 "concept_id": "NCERT-EXT-FALLBACK",
                 "title": canon_title,
                 "chapter_id": "c00",
@@ -909,19 +956,11 @@ class AdaptiveBiologyTutor:
                 "concept_mastery": (student_profile or {}).get("overall_mastery", 0.65),
                 "is_repeated_weakness": False,
                 "resolved_query": query,
-                "source": "NCERT Biology Standard Curriculum (Verified External Knowledge)",
-                "citations": [{
-                    "title": canon_title,
-                    "source": "NCERT Biology Curriculum",
-                    "section": "Standard Class 11 & 12 Syllabus",
-                    "page_number": None,
-                    "chunk_id": "EXT-FALLBACK-01",
-                    "confidence": "HIGH",
-                    "score": 1.0,
-                }],
+                "source": "General NCERT Biology Curriculum (Ungrounded AI Fallback)",
+                "citations": [],
                 "figures": [],
                 "tables": [],
-                "faithfulness": 1.0,
+                "faithfulness": None,
             }
 
         for model in self._model_chain():
@@ -930,12 +969,10 @@ class AdaptiveBiologyTutor:
                     f"{OPENROUTER_BASE_URL}/chat/completions",
                     headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
                     json={"model": model, "messages": messages, "max_tokens": 850, "temperature": 0.3},
-                    timeout=2.0,
+                    timeout=15.0,
                 )
                 if resp.status_code in (401, 402, 403, 429):
                     trip_api_circuit_breaker(60.0)
-                    if sanitized_fallback is not None:
-                        return _build_tier3_payload(sanitized_fallback, sanitized_model)
                     return None
                 if resp.status_code != 200:
                     continue
@@ -957,19 +994,33 @@ class AdaptiveBiologyTutor:
                 # Run response through response_validator
                 from response_validator import response_validator
                 val_res = response_validator.validate_response(content)
-                sanitized_content = val_res.get("sanitized_response", content)
                 if not val_res.get("is_valid", True):
-                    if sanitized_fallback is None:
-                        sanitized_fallback = sanitized_content
-                        sanitized_model = model
+                    validation_failed = True
                     continue
+                sanitized_content = val_res.get("sanitized_response", content)
 
                 return _build_tier3_payload(sanitized_content, model)
             except Exception:
                 continue
 
-        if sanitized_fallback is not None:
-            return _build_tier3_payload(sanitized_fallback, sanitized_model or "sanitized_fallback")
+        if validation_failed:
+            return {
+                "reply": (
+                    "👩‍⚕️ **Dr. Arya (AI Biology Mentor):**\n"
+                    "*\"I could not verify a safe, syllabus-accurate response for that query right now. "
+                    "Please rephrase your Biology question or try again in a moment.\"*"
+                ),
+                "mode": "local_fallback",
+                "source_mode": "safe_fallback",
+                "fallback_tier": "tier_4",
+                "status": "validation_failed",
+                "confidence": "LOW",
+                "resolved_query": query,
+                "citations": [],
+                "figures": [],
+                "tables": [],
+                "faithfulness": None,
+            }
 
         return None
 
@@ -1047,18 +1098,11 @@ class AdaptiveBiologyTutor:
             return ""
 
     def _enrich(self, out: Dict[str, Any], results, top) -> Dict[str, Any]:
-        if out.get("source_mode") == "external_llm_fallback":
-            out["faithfulness"] = 1.0
-            if not out.get("citations"):
-                out["citations"] = [{
-                    "title": out.get("title", "NCERT Biology Curriculum"),
-                    "source": "NCERT Biology Curriculum",
-                    "section": "Standard Class 11 & 12 Syllabus",
-                    "page_number": None,
-                    "chunk_id": "EXT-FALLBACK-01",
-                    "confidence": "HIGH",
-                    "score": 1.0,
-                }]
+        if out.get("source_mode") in ("external_llm_fallback", "safe_fallback"):
+            out["faithfulness"] = None
+            out.setdefault("citations", [])
+            out.setdefault("figures", [])
+            out.setdefault("tables", [])
             return out
 
         ev_texts = [str(r.get("definition", "")) + " " + str(r.get("mechanism_steps", "")) for r in (results or [])[:2]]
@@ -1405,6 +1449,9 @@ class AdaptiveBiologyTutor:
                 focus_chapter_id=effective_focus,
                 focal_context_name=focal_ctx
             )
+
+        if retrieval_results:
+            retrieval_results = [r for r in retrieval_results if self._is_clean_ocr_chunk(r)]
 
         controlled_refusal = {
             "reply": (

@@ -1,5 +1,5 @@
-.env
-.env.local
+.env*
+!.env.example
 serviceAccount.json
 *service-account*.json
 FIREBASE_SERVICE_ACCOUNT_JSON.txt
@@ -16,12 +16,11 @@ dist/
 dist-desktop/
 data/indexed_mcqs_cache.json
 data/student_profiles/*.json
+data/dialogue_states/
+data/tutor_states/
 data/emergency_fallback_audit.log
-BioNeetPro*.zip
-BioNEET_Pro_Handover.zip
+*.zip
 BioNeet-Pro.html.bak
-
-AUDIT_2026-09-03_BioNEETPro.zip
 
 Textbook/lebo102.pdf
 archive/datasets/train1.csv

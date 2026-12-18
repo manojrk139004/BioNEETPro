@@ -27,7 +27,8 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow create: if ownsUid(userId) && request.resource.data.role == "student";
-      allow read, update: if ownsUid(userId) || isAppAdmin();
+      allow read: if ownsUid(userId) || isAppAdmin();
+      allow update: if (ownsUid(userId) && request.resource.data.role == resource.data.role && request.resource.data.email == resource.data.email) || isAppAdmin();
       allow delete: if isAppAdmin();
     }
 
@@ -39,9 +40,7 @@ service cloud.firestore {
     match /results/{resultId} {
       // Frontend writes {uid, email, chapter, correct, total, timestamp, ...}
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
-      allow get: if signedIn() && (resource.data.uid == request.auth.uid || isAppAdmin());
-      // Leaderboard + dashboard read recent results across students.
-      allow list: if signedIn();
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAppAdmin());
       allow update, delete: if signedIn() && (resource.data.uid == request.auth.uid || isAppAdmin());
     }
 

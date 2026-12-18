@@ -68,45 +68,29 @@ def is_strict_auth():
 
 REQUIRE_FIREBASE_AUTH = is_strict_auth()
 
-DEFAULT_ALLOWED = [
+DEFAULT_ALLOWED_ORIGINS = {
+    "https://bio-neet-pro.vercel.app",
     "http://localhost:5000",
     "http://127.0.0.1:5000",
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "http://localhost:5500",
-    "http://127.0.0.1:5500",
-    "http://localhost:8000",
-    "http://127.0.0.1:8000",
-    "https://bio-neet-pro.vercel.app",
-    "https://bioneetpro.onrender.com",
-    "null",
-]
+}
 
 env_origins = os.environ.get("ALLOWED_ORIGINS", "").strip()
 if env_origins:
-    ALLOWED_ORIGINS = [
+    ALLOWED_ORIGINS = {
         origin.strip()
         for origin in env_origins.split(",")
-        if origin.strip() and origin.strip() != "file://"
-    ]
+        if origin.strip() and origin.strip() not in {"file://", "null", "*"}
+    }
 else:
-    ALLOWED_ORIGINS = list(DEFAULT_ALLOWED)
+    ALLOWED_ORIGINS = set(DEFAULT_ALLOWED_ORIGINS)
 
-for essential in ("https://bio-neet-pro.vercel.app", "null"):
-    if essential not in ALLOWED_ORIGINS and "*" not in ALLOWED_ORIGINS:
-        ALLOWED_ORIGINS.append(essential)
-
-VERCEL_ORIGIN_REGEX = re.compile(r"^https:\/\/.*\.vercel\.app$")
+ALLOWED_ORIGINS.add("https://bio-neet-pro.vercel.app")
 
 CORS(
     app,
     resources={
         r"/*": {
-            "origins": (
-                ALLOWED_ORIGINS + [VERCEL_ORIGIN_REGEX]
-                if "*" not in ALLOWED_ORIGINS
-                else "*"
-            ),
+            "origins": sorted(ALLOWED_ORIGINS),
             "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
             "allow_headers": ["Content-Type", "Authorization", "X-Requested-With", "Accept"],
             "expose_headers": ["Content-Type", "Authorization"],
@@ -117,17 +101,12 @@ CORS(
 
 @app.after_request
 def add_cors_headers(response):
+    response.vary.add("Origin")
     origin = request.headers.get("Origin")
-    if origin:
-        if (
-            origin in ALLOWED_ORIGINS
-            or "*" in ALLOWED_ORIGINS
-            or origin.endswith(".vercel.app")
-            or origin.endswith(".onrender.com")
-        ):
-            response.headers["Access-Control-Allow-Origin"] = origin
-            response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS, PATCH"
-            response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Requested-With, Accept"
+    if origin and origin in ALLOWED_ORIGINS:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS, PATCH"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Requested-With, Accept"
     return response
 
 OPENROUTER_KEY = os.environ.get("OPENROUTER_API_KEY")
@@ -312,8 +291,7 @@ def demo_ai_answer(message, student_id="student_local", history=None, context=No
 
 
 def client_ip():
-    forwarded = request.headers.get("X-Forwarded-For", "")
-    return forwarded.split(",")[0].strip() or request.remote_addr or "unknown"
+    return request.remote_addr or "unknown"
 
 
 def rate_limited():
@@ -407,106 +385,54 @@ def ai_reply():
         if len(message) > 3000:
             return jsonify({"error": "Message is too long. Keep it under 3000 characters."}), 400
 
-        # BioNEETPro Core Rule: LOCAL-FIRST execution by default
-        force_external = data.get("mode") == "external" or data.get("force_api") is True
-        if not force_external:
-            student_id = auth_student_id(data) or "student_local"
-            history = data.get("history", [])
-            context = data.get("context", {})
-            out = build_unified_answer(message, student_id=student_id, history=history, context=context, include_steps=False)
-            reply_text = out.get("reply", "")
-            _append_chat_turn(student_id, message, reply_text)
-            resp = {
-                "reply": reply_text,
-                "answer": reply_text,
-                "mode": out.get("mode", "local_adaptive"),
-                "source_mode": out.get("source_mode", "local_ncert"),
-                "fallback_tier": out.get("fallback_tier", "tier_1"),
-                "status": out.get("status", "success"),
-                "confidence": out.get("confidence", "HIGH"),
-            }
-            if out.get("model_used"):
-                resp["model_used"] = out.get("model_used")
-            if out.get("follow_up_chips"):
-                resp["follow_up_chips"] = out.get("follow_up_chips")
-            # Interactive chat MCQs: attach the just-generated structured batch
-            # ONLY when the current message actually requested MCQs (never a
-            # stale batch from an earlier turn).
-            try:
-                is_mcq_req = (nlp_pipeline.process_query(
-                    message, [], student_id=student_id).get("intent")
-                    == "mcq_request")
-            except Exception:
-                is_mcq_req = False
-            try:
-                batch = (mcq_engine.get_recent_mcqs(student_id=student_id)
-                         if is_mcq_req else [])
-                if batch:
-                    resp["mcqs"] = [
-                        {"question": q.get("question", ""),
-                         "options": q.get("options", []),
-                         "correct_index": q.get("correct_index", 0),
-                         "chapter": q.get("chapter", ""),
-                         "topic": q.get("topic", ""),
-                         "concept_id": q.get("concept_id", "BIO-GEN"),
-                         "difficulty": q.get("difficulty", "medium"),
-                         "cognitive_level": q.get("cognitive_level", "BT2"),
-                         "explanation": q.get("explanation", "")}
-                        for q in batch[:10]]
-                    resp["mcq_count"] = len(resp["mcqs"])
-            except Exception:
-                pass
-            return jsonify(resp)
-
+        # BioNEETPro Core Rule: LOCAL-FIRST execution only (no client-controlled external API override)
+        student_id = auth_student_id(data) or "student_local"
         history = data.get("history", [])
         context = data.get("context", {})
-        safe_history = []
-        if isinstance(history, list):
-            for item in history[-8:]:
-                if not isinstance(item, dict) or not item.get("content"):
-                    continue
-                role = item.get("role") if item.get("role") in {"user", "assistant"} else "user"
-                safe_history.append({"role": role, "content": str(item.get("content"))[:1500]})
-
-        context_lines = []
-        if isinstance(context, dict):
-            for label, key in [("Selected chapter", "chapter"), ("Selected topic", "topic"), ("Student goal", "goal"), ("Mode", "mode")]:
-                value = str(context.get(key) or "").strip()
-                if value:
-                    context_lines.append(f"{label}: {value[:160]}")
-        context_prompt = "\n".join(context_lines)
-        messages = [{"role": "system", "content": SYSTEM_PROMPT}]
-        if context_prompt:
-            messages.append({"role": "system", "content": "Student context for this answer:\n" + context_prompt})
-        messages.extend([*safe_history, {"role": "user", "content": message}])
-        
-        last_error = ""
-        for model in candidate_models():
-            try:
-                response = requests.post(
-                    f"{OPENROUTER_BASE_URL}/chat/completions",
-                    headers={"Content-Type": "application/json", "Authorization": f"Bearer {OPENROUTER_KEY}"},
-                    json={"model": model, "messages": messages, "max_tokens": AI_MAX_TOKENS, "temperature": 0.5},
-                    timeout=8,
-                )
-                response.raise_for_status()
-                body = response.json()
-                return jsonify({"reply": body["choices"][0]["message"]["content"], "model": model})
-            except requests.Timeout:
-                last_error = f"{model}: request timed out"
-                print(f"AI provider timeout on {model}")
-            except requests.HTTPError as exc:
-                details = exc.response.text[:500] if exc.response is not None else str(exc)
-                last_error = f"{model}: {details}"
-                print(f"AI provider error on {model}: {details}")
-
-        return jsonify({"error": f"AI provider error: {last_error}"}), 502
-    except requests.Timeout:
-        return jsonify({"error": "Request timed out. Try again."}), 504
-    except requests.ConnectionError:
-        return jsonify({"error": "AI provider unreachable. The local tutor remains available via the default path."}), 502
-    except requests.RequestException as exc:
-        return jsonify({"error": f"AI provider request failed: {str(exc)[:200]}"}), 502
+        out = build_unified_answer(message, student_id=student_id, history=history, context=context, include_steps=False)
+        reply_text = out.get("reply", "")
+        _append_chat_turn(student_id, message, reply_text)
+        resp = {
+            "reply": reply_text,
+            "answer": reply_text,
+            "mode": out.get("mode", "local_adaptive"),
+            "source_mode": out.get("source_mode", "local_ncert"),
+            "fallback_tier": out.get("fallback_tier", "tier_1"),
+            "status": out.get("status", "success"),
+            "confidence": out.get("confidence", "HIGH"),
+        }
+        if out.get("model_used"):
+            resp["model_used"] = out.get("model_used")
+        if out.get("follow_up_chips"):
+            resp["follow_up_chips"] = out.get("follow_up_chips")
+        # Interactive chat MCQs: attach the just-generated structured batch
+        # ONLY when the current message actually requested MCQs (never a
+        # stale batch from an earlier turn).
+        try:
+            is_mcq_req = (nlp_pipeline.process_query(
+                message, [], student_id=student_id).get("intent")
+                == "mcq_request")
+        except Exception:
+            is_mcq_req = False
+        try:
+            batch = (mcq_engine.get_recent_mcqs(student_id=student_id)
+                     if is_mcq_req else [])
+            if batch:
+                resp["mcqs"] = [
+                    {"question": q.get("question", ""),
+                     "options": q.get("options", []),
+                     "correct_index": q.get("correct_index", 0),
+                     "chapter": q.get("chapter", ""),
+                     "topic": q.get("topic", ""),
+                     "concept_id": q.get("concept_id", "BIO-GEN"),
+                     "difficulty": q.get("difficulty", "medium"),
+                     "cognitive_level": q.get("cognitive_level", "BT2"),
+                     "explanation": q.get("explanation", "")}
+                    for q in batch[:10]]
+                resp["mcq_count"] = len(resp["mcqs"])
+        except Exception:
+            pass
+        return jsonify(resp)
     except Exception as exc:
         print(f"Chat error: {exc}")
         return jsonify({"error": "Unexpected server error."}), 500
@@ -543,8 +469,10 @@ def tutor_query():
         return jsonify({"error": "Local tutor engine not initialized."}), 500
 
     data = payload() or {}
+    student_id, err = require_auth_student(data)
+    if err:
+        return err
     query = str(data.get("query") or data.get("question") or "").strip()[:3000]
-    student_id = str(data.get("student_id") or "student_local").strip()[:64] or "student_local"
     history = data.get("history", [])
     if not isinstance(history, list):
         history = []
@@ -567,6 +495,9 @@ def tutor_step():
         return jsonify({"error": "Local tutor engine not initialized."}), 500
 
     data = payload() or {}
+    _, err = require_auth_student(data)
+    if err:
+        return err
     session_id = str(data.get("session_id") or "").strip()[:64]
     try:
         step_number = int(data.get("step_number") or 1)
@@ -592,6 +523,9 @@ def tutor_verify():
         return jsonify({"error": "Local tutor engine not initialized."}), 500
 
     data = payload() or {}
+    _, err = require_auth_student(data)
+    if err:
+        return err
     session_id = str(data.get("session_id") or "").strip()[:64]
     selected_index = data.get("selected_index")
 
@@ -690,10 +624,10 @@ def api_mcq_generate():
     Generates requested quantity of MCQs (e.g., 5, 20) with difficulty override or adaptive targeting.
     """
     data = payload() or {}
+    student_id, err = require_auth_student(data)
+    if err:
+        return err
     req_text = str(data.get("request_text") or data.get("query") or "Give me 5 MCQs").strip()
-    # Read-only personalization: verified/header identity when present,
-    # otherwise anonymous adaptive (never trusts a spoofed id for writes).
-    student_id = auth_student_id(data) or "student_local"
     result = mcq_engine.generate_mcqs(req_text, student_id=student_id)
     return jsonify(result)
 
@@ -817,7 +751,9 @@ def api_learner_profile():
 def api_review_due():
     """FSRS-lite due reviews for spaced repetition UI."""
     import dialogue_state as _ds
-    student_id = auth_student_id()
+    student_id, err = require_auth_student()
+    if err:
+        return err
     return jsonify({"student_id": student_id, "due": _ds.due_reviews(student_id)[:20]})
 
 
@@ -836,7 +772,9 @@ def api_score_predict():
     Predict NEET score based on student's biology mastery profile.
     Optional query params: physics_score, chemistry_score (0-180 each).
     """
-    student_id = auth_student_id()
+    student_id, err = require_auth_student()
+    if err:
+        return err
     physics_score = request.args.get("physics_score", type=int)
     chemistry_score = request.args.get("chemistry_score", type=int)
     
@@ -852,7 +790,9 @@ def api_score_predict():
 @app.get("/api/score/history")
 def api_score_history():
     """Get historical score predictions for a student."""
-    student_id = auth_student_id()
+    student_id, err = require_auth_student()
+    if err:
+        return err
     from score_predictor import get_prediction_history
     history = get_prediction_history(student_id)
     return jsonify({"student_id": student_id, "predictions": history})
@@ -869,7 +809,9 @@ def api_coach_tip():
     Never returns raw retrieval-fallback/error text: with no data we return
     a static onboarding tip; unexpected errors also fall back to static text.
     """
-    student_id = auth_student_id()
+    student_id, err = require_auth_student()
+    if err:
+        return err
     try:
         weak = []
         try:
@@ -1008,7 +950,8 @@ def api_textbook_chapters():
                                 "has_pdf": bool(pdf),
                                 "pdf_url": f"/api/textbook/pdf/{cid}" if pdf else None})
     except Exception as e:
-        return jsonify({"error": str(e)[:200]}), 500
+        print(f"Textbook index error: {e}")
+        return jsonify({"error": "Failed to load textbook index."}), 500
     return jsonify({"chapters": out, "count": len(out)})
 
 
@@ -1062,7 +1005,9 @@ def api_flashcard_create():
 @app.get("/api/flashcards/due")
 def api_flashcards_due():
     """Get flashcards due for review."""
-    student_id = auth_student_id()
+    student_id, err = require_auth_student()
+    if err:
+        return err
     limit = request.args.get("limit", default=50, type=int)
     limit = max(1, min(100, limit))
     
@@ -1100,7 +1045,9 @@ def api_flashcard_review():
 @app.get("/api/flashcards/stats")
 def api_flashcard_stats():
     """Get flashcard statistics."""
-    student_id = auth_student_id()
+    student_id, err = require_auth_student()
+    if err:
+        return err
     stats = get_flashcard_stats(student_id)
     return jsonify(stats)
 
@@ -1108,7 +1055,9 @@ def api_flashcard_stats():
 @app.get("/api/flashcards")
 def api_flashcards_list():
     """List all flashcards for a student."""
-    student_id = auth_student_id()
+    student_id, err = require_auth_student()
+    if err:
+        return err
     cards = get_all_flashcards(student_id)
     return jsonify({"student_id": student_id, "cards": cards, "count": len(cards)})
 
@@ -1601,7 +1550,8 @@ def build_unified_answer(query, student_id="student_local", history=None, contex
                 out["step_session"] = sess
                 out["session_id"] = sess.get("session_id")
         except Exception as exc:
-            out["step_session_error"] = str(exc)[:200]
+            print(f"Step session error: {exc}")
+            out["step_session_error"] = "Step session unavailable."
 
     # Post-generation response validation
     if out.get("reply"):
@@ -1651,7 +1601,9 @@ def tutor_answer():
 @app.get("/api/chat/thread")
 def api_chat_thread():
     """Load persisted chat thread (last turns) for a student."""
-    student_id = auth_student_id()
+    student_id, err = require_auth_student()
+    if err:
+        return err
     thread = firestore_store.load_doc("chat_threads", student_id, default=None) or {"turns": []}
     return jsonify({"student_id": student_id, "turns": (thread.get("turns") or [])[-20:]})
 
@@ -1672,11 +1624,13 @@ def api_chat_thread_clear():
 @app.post("/api/tutor/answer/stream")
 def tutor_answer_stream():
     """SSE streaming of the unified answer (paragraph chunks). Falls back gracefully."""
+    if rate_limited():
+        return jsonify({"error": "Too many requests. Wait a minute and try again."}), 429
     data = payload() or {}
     query = str(data.get("query") or data.get("question") or data.get("message") or "").strip()[:3000]
     if not query:
         return jsonify({"error": "Please provide a query."}), 400
-    student_id = auth_student_id(data)
+    student_id = auth_student_id(data) or "student_local"
     history = data.get("history", [])
     context = data.get("context", {})
     out = build_unified_answer(query, student_id, history, context, include_steps=False)

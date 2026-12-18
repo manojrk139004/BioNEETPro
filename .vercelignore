@@ -1,0 +1,10 @@
+.env*
+serviceAccount.json
+*.zip
+data/dialogue_states/
+data/tutor_states/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.log

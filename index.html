@@ -1579,6 +1579,7 @@ canvas#hero3d {
       <div class="fg"><label class="fl">Password</label><input class="fi" id="lPass" type="password" placeholder="Enter your password" onkeydown="if(event.key==='Enter')doLogin()"></div>
       <button class="btn btn-primary" style="width:100%;justify-content:center;padding:13px" onclick="doLogin()">Login to BioNEET Pro</button>
       <div class="auth-div"><span>or</span></div>
+      <button class="btn btn-outline" style="width:100%;justify-content:center;padding:12px;margin-bottom:10px;gap:8px" onclick="doGoogleLogin()"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59a14.5 14.5 0 0 1 0-9.18l-7.98-6.19a24.0 24.0 0 0 0 0 21.56l7.98-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg> Continue with Google (Gmail)</button>
       <button class="btn btn-outline" style="width:100%;justify-content:center;padding:12px" onclick="demoLogin()">🚀 Try Demo Account</button>
       <div class="auth-sw">Don't have an account? <a onclick="go('register')">Register free</a></div>
       <div class="auth-sw" style="margin-top:7px"><a onclick="go('admin-login')">Admin Login →</a></div>
@@ -1606,6 +1607,8 @@ canvas#hero3d {
       </div>
       <div class="fg"><label class="fl">Password</label><input class="fi" id="rPass" type="password" placeholder="Create a strong password"></div>
       <button class="btn btn-primary" style="width:100%;justify-content:center;padding:13px" onclick="doRegister()">Create My Account →</button>
+      <div class="auth-div"><span>or</span></div>
+      <button class="btn btn-outline" style="width:100%;justify-content:center;padding:12px;gap:8px" onclick="doGoogleLogin()"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59a14.5 14.5 0 0 1 0-9.18l-7.98-6.19a24.0 24.0 0 0 0 0 21.56l7.98-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg> Sign up with Google (Gmail)</button>
       <div class="auth-sw" style="margin-top:14px">Already have an account? <a onclick="go('login')">Login</a></div>
     </div>
   </div>
@@ -1779,7 +1782,7 @@ canvas#hero3d {
       <div class="sl-label">Test Mode</div>
       <div class="sl active" id="mode-chapter" onclick="setMode('chapter',this)"><span>📖</span> Chapter Wise</div>
       <div class="sl" id="mode-mixed" onclick="setMode('mixed',this)"><span>🔀</span> Mixed Topics</div>
-      <div class="sl" id="mode-previous" onclick="setMode('previous',this)"><span>📅</span> Previous Year</div>
+      <div class="sl" id="mode-previous" style="display:none" aria-disabled="true"><span>📅</span> Previous Year</div>
       <div style="border-top:1px solid #333;margin:14px 0"></div>
       <div class="sl-label">Chapter</div>
       <div id="chapList" style="max-height:350px;overflow-y:auto"></div>
@@ -1999,7 +2002,8 @@ canvas#hero3d {
       </div>
     </div>
     <div class="card">
-      <h3 style="font-weight:800;font-size:.95rem;margin-bottom:20px">📈 Historical NEET Cutoff Reference</h3>
+      <h3 style="font-weight:800;font-size:.95rem;margin-bottom:6px">📈 2019–2024 Illustrative Target Scores</h3>
+      <p style="font-size:.76rem;color:var(--muted);margin-bottom:16px">Illustrative target scores for top-rank reference (not official qualifying cutoffs).</p>
       <div style="display:flex;align-items:flex-end;gap:18px;height:180px;margin-bottom:30px;padding:0 10px" id="cutoffBars"></div>
       <div class="grid g3" style="gap:14px;font-size:.82rem">
         <div style="padding:14px;background:var(--ylight);border-radius:var(--rs);border:2px solid var(--y)"><p style="font-weight:800;color:var(--ink);margin-bottom:4px">🏥 Government MBBS</p><p style="color:var(--muted)">600+ marks recommended</p></div>
@@ -2521,7 +2525,7 @@ canvas#hero3d {
   
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
 import { getFirestore, collection, addDoc, getDocs, query, where, doc, setDoc, getDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
-import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut, updateProfile, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
 
 
 const firebaseConfig = {
@@ -2537,14 +2541,19 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth(app);
-window.BIONEET_AI_BACKEND_URL = "https://bioneetpro.onrender.com";// Backend URL resolution (order matters):
-// 1. window.BIONEET_AI_BACKEND_URL override (production split-hosting).
+const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
+// Backend URL resolution (order matters):
+// 1. window.BIONEET_AI_BACKEND_URL override (production split-hosting, only when not on localhost/127.0.0.1).
 // 2. Local dev (localhost/127.0.0.1, any port, or file://): backend is the
 //    Flask app on port 5000 — same-origin would wrongly hit the frontend
 //    server itself (e.g. :5500).
 // 3. Deployed http(s) domain: same-origin backend.
 var __bioneetLoc = window.location || {};
 var __bioneetHost = __bioneetLoc.hostname || '';
+if (!window.BIONEET_AI_BACKEND_URL && __bioneetHost && __bioneetHost !== 'localhost' && __bioneetHost !== '127.0.0.1') {
+  window.BIONEET_AI_BACKEND_URL = "https://bioneetpro.onrender.com";
+}
 var __bioneetBackend;
 if (window.BIONEET_AI_BACKEND_URL) {
   __bioneetBackend = window.BIONEET_AI_BACKEND_URL;
@@ -2556,6 +2565,18 @@ if (window.BIONEET_AI_BACKEND_URL) {
   __bioneetBackend = 'http://127.0.0.1:5000';
 }
 const AI_BACKEND_URL = __bioneetBackend;
+async function apiFetch(url, options = {}) {
+  const headers = Object.assign({}, options.headers || {});
+  try {
+    if (typeof auth !== 'undefined' && auth && auth.currentUser && auth.currentUser.getIdToken) {
+      const idTok = await auth.currentUser.getIdToken();
+      if (idTok && !headers['Authorization'] && !headers['authorization']) {
+        headers['Authorization'] = 'Bearer ' + idTok;
+      }
+    }
+  } catch (e) {}
+  return fetch(url, Object.assign({}, options, { headers }));
+}
 window.BIONEET_BUILD = "2026-10-23-release-qa";
 console.log("%cBioNEET Pro " + window.BIONEET_BUILD, "font-weight:bold");
 try {
@@ -2652,8 +2673,8 @@ DB.users = load('users') || [];
 DB.videos = load('videos') || [];
 DB.updates = load('updates') || [];
 DB.results = load('results') || [];
-DB.currentUser = JSON.parse(localStorage.getItem('currentUser') || "null");
-DB.isAdmin = JSON.parse(localStorage.getItem('isAdmin') || "false");
+DB.currentUser = load('currentUser');
+DB.isAdmin = load('isAdmin') || false;
 
 
 // ═══════════════════════════════════════════════════
@@ -3028,6 +3049,33 @@ async function doLogin() {
     toast(readableAuthError(e), 'e');
   }
 }
+async function doGoogleLogin() {
+  try {
+    const cred = await signInWithPopup(auth, googleProvider);
+    const userFound = await loadUserProfile(cred.user);
+    DB.currentUser = userFound;
+    DB.isAdmin = userFound.role === 'admin';
+    if (!DB.isAdmin) {
+      try {
+        const logins = { lastLoginAt: new Date().toISOString(), loginCount: (userFound.loginCount || 0) + 1 };
+        await setDoc(doc(db, "users", cred.user.uid), logins, { merge: true });
+        DB.currentUser = { ...userFound, ...logins };
+        DB.users = DB.users.filter(u => u.id !== DB.currentUser.id);
+        DB.users.push(DB.currentUser);
+        save('users');
+      } catch (e) { console.warn('Login tracking skipped:', e && e.message); }
+    }
+    localStorage.setItem('currentUser', JSON.stringify(DB.currentUser));
+    localStorage.setItem('isAdmin', JSON.stringify(DB.isAdmin));
+    setupRealtimeListeners();
+    if (DB.isAdmin) refreshStudentData();
+    toast('Welcome, ' + (userFound.name || 'Student').split(' ')[0] + '! 👋', 's');
+    go(DB.isAdmin ? 'admin' : 'dashboard');
+  } catch (e) {
+    console.error("Google Login Error:", e);
+    toast(readableAuthError(e), 'e');
+  }
+}
 function demoLogin() {
   var demo = { id: 'demo', name: 'Demo Student', email: 'demo@bioneet.com', target: 'NEET 2027', role: 'student' };
   DB.currentUser = demo; DB.isAdmin = false;
@@ -3148,6 +3196,10 @@ function readableAuthError(error) {
   if (code.includes('weak-password')) return 'Password must be at least 6 characters.';
   if (code.includes('invalid-credential') || code.includes('wrong-password')) return 'Invalid email or password.';
   if (code.includes('user-not-found')) return 'No account found. Register first.';
+  if (code.includes('popup-closed-by-user')) return 'Google sign-in popup was closed.';
+  if (code.includes('popup-blocked')) return 'Popup blocked by browser. Allow popups and retry.';
+  if (code.includes('unauthorized-domain')) return 'This domain is not authorized in Firebase Auth.';
+  if (code.includes('account-exists-with-different-credential')) return 'An account already exists with this email.';
   return 'Authentication failed. Please try again.';
 }
 
@@ -3435,7 +3487,7 @@ function refreshTutorStatus() {
   window.__bioneet_tutor_status_requested = true;
   var controller = new AbortController();
   var timeout = window.setTimeout(function() { controller.abort(); }, 7000);
-  fetch(AI_BACKEND_URL + '/api/health', { cache: 'no-store', signal: controller.signal })
+  apiFetch(AI_BACKEND_URL + '/api/health', { cache: 'no-store', signal: controller.signal })
     .then(function(response) {
       if (!response.ok) throw new Error('Tutor backend is unavailable');
       return response.json();
@@ -3944,7 +3996,7 @@ async function renderScorePredictor() {
   if (!box) return;
   var sid = ((DB.currentUser || {}).email || 'student_local');
   try {
-    const r = await fetch(`${AI_BACKEND_URL}/api/score/predict?student_id=${encodeURIComponent(sid)}`);
+    const r = await apiFetch(`${AI_BACKEND_URL}/api/score/predict?student_id=${encodeURIComponent(sid)}`);
     if (!r.ok) throw new Error('bad status');
     const j = await r.json();
     const total = j.predicted_total_score ?? j.predicted_total ?? j.total;
@@ -3964,7 +4016,7 @@ async function renderRevisionDue() {
   if (!box) return;
   var sid = ((DB.currentUser || {}).email || 'student_local');
   try {
-    const r = await fetch(`${AI_BACKEND_URL}/api/learner/review-due?student_id=${encodeURIComponent(sid)}`);
+    const r = await apiFetch(`${AI_BACKEND_URL}/api/learner/review-due?student_id=${encodeURIComponent(sid)}`);
     if (!r.ok) throw new Error('bad status');
     const j = await r.json();
     const due = j.due || j.reviews || [];
@@ -4263,7 +4315,7 @@ async function getAIAdvice(myResults) {
   // real weak-chapter data, not the general Q&A path).
   try {
     window.__bioneetLastApiTime = Date.now();
-    const tipResp = await fetch(`${AI_BACKEND_URL}/api/coach/tip?student_id=${encodeURIComponent((DB.currentUser || {}).email || 'student_local')}`);
+    const tipResp = await apiFetch(`${AI_BACKEND_URL}/api/coach/tip?student_id=${encodeURIComponent((DB.currentUser || {}).email || 'student_local')}`);
     if (tipResp.ok) {
       const tipData = await tipResp.json();
       window.__bioneetLastApiTime = Date.now();
@@ -4275,7 +4327,7 @@ async function getAIAdvice(myResults) {
 
   try {
     window.__bioneetLastApiTime = Date.now();
-    const resp = await fetch(`${AI_BACKEND_URL}/chat`, {
+    const resp = await apiFetch(`${AI_BACKEND_URL}/chat`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
@@ -4366,6 +4418,11 @@ function selectChap(id, el) {
 }
 
 function setMode(mode, el) {
+  if (mode === 'previous') {
+    toast('Previous Year mode is temporarily unavailable. Using Mixed Topics.', 'i');
+    mode = 'mixed';
+    el = document.getElementById('mode-mixed');
+  }
   document.querySelectorAll('.sl[id^="mode-"]').forEach(s => s.classList.remove('active'));
   if (el) {
     el.classList.add('active');
@@ -4387,7 +4444,17 @@ function setMode(mode, el) {
 
 function normalizeChapterName(name) {
   if (!name) return '';
-  return name.toLowerCase().replace(/[\u2013\u2014-]/g, '-').replace(/\s+/g, ' ').trim();
+  var norm = String(name).toLowerCase().replace(/[\u2013\u2014-]/g, '-').replace(/\s+/g, ' ').trim();
+  var aliases = {
+    'photosynthesis in higher plants': 'photosynthesis',
+    'cell: the unit of life': 'cell - the unit of life',
+    'chemical coordination and integration': 'chemical coordination',
+    'principles of inheritance and variation': 'principles of inheritance',
+    'biotechnology: principles and processes': 'biotechnology - principles',
+    'structural organisation in animals / tissues': 'structural organisation in animals',
+    'structural organisation in animals/tissues': 'structural organisation in animals'
+  };
+  return aliases[norm] || norm;
 }
 
 function isTautologicalTemplateMCQ(question, correctOption) {
@@ -4448,9 +4515,6 @@ function getTestQuestions(n) {
   if (currentMode === 'chapter' && selectedChapter) {
     var selNorm = normalizeChapterName(selectedChapter.name);
     pool = pool.filter(q => normalizeChapterName(q.chapter) === selNorm);
-  }
-  if (currentMode === 'previous') {
-    pool = pool.filter(q => q.year);
   }
   
   // Normalize backend, Firestore, and legacy local-storage MCQ schemas.
@@ -4533,30 +4597,41 @@ function testIsLive() {
   } catch (e) { return false; }
 }
 
+var __lastExamWarnAt = 0;
+function examWarningToast(reason) {
+  if (!testIsLive()) return;
+  testState.violations = (testState.violations || 0) + 1;
+  testState.integrity = reason || 'tab-switch';
+  var now = Date.now();
+  if (now - __lastExamWarnAt > 3000) {
+    __lastExamWarnAt = now;
+    toast('⚠️ Focus lost during exam — please stay on the test tab.', 'e');
+  }
+}
+
 async function examViolationAutoSubmit(reason) {
   if (!testIsLive()) return;
   testState.examArmed = false; // single-fire
   testState.violations = (testState.violations || 0) + 1;
   testState.integrity = reason || 'tab-switch';
-  toast('⚠️ Tab switch detected — test auto-submitted.', 'e');
+  toast('⚠️ Exam session interrupted — test auto-submitted.', 'e');
   try { await endTest(); } catch (e) { console.error(e); }
 }
 
 document.addEventListener('visibilitychange', function() {
-  if (document.hidden) examViolationAutoSubmit('tab-switch');
+  if (document.hidden) examWarningToast('tab-switch');
 });
-window.addEventListener('blur', function() { examViolationAutoSubmit('window-blur'); });
+window.addEventListener('blur', function() { examWarningToast('window-blur'); });
 document.addEventListener('fullscreenchange', function() {
   // User pressed Esc / exited fullscreen mid-test (programmatic exits
   // disarm first, so this only fires on manual escape).
   if (!document.fullscreenElement) examViolationAutoSubmit('fullscreen-exit');
 });
 window.addEventListener('pagehide', function() { examViolationAutoSubmit('page-hide'); });
-// Heartbeat backstop: if any event above is ever missed, this catches a
-// hidden document within ~1.5s while a test is live.
+// Heartbeat backstop: warn if document stays hidden while a test is live.
 setInterval(function() {
   try {
-    if (document.hidden) examViolationAutoSubmit('tab-switch');
+    if (document.hidden) examWarningToast('tab-switch');
   } catch (e) {}
 }, 1500);
 
@@ -4731,6 +4806,8 @@ function startTimer(secs) {
 function pad(n) { return n < 10 ? '0'+n : n; }
 
 async function endTest() {
+  if (!testState || testState.ended) return;
+  testState.ended = true;
   clearInterval(testState.timer);
   var ts = testState;
   ts.examArmed = false;
@@ -4772,11 +4849,11 @@ async function endTest() {
     var testQuestions = ts.qs.map((q, i) => ({
       id: q.id || ('q_' + (i + 1)),
       question: q.q || q.question || '',
-      options: q.options || [],
+      options: q.opts || q.options || [],
       correct: q.correct,
       selected: (ts.answers && ts.answers[i] !== undefined) ? ts.answers[i] : null,
       isCorrect: (ts.answers && ts.answers[i] === q.correct),
-      explanation: q.explanation || q.exp || '',
+      explanation: q.expl || q.explanation || q.exp || '',
       chapter: q.chapter || chapName,
       topic: q.topic || ''
     }));
@@ -4864,7 +4941,7 @@ async function endTest() {
         };
       }).filter(Boolean);
       if (attempts.length) {
-        fetch(`${AI_BACKEND_URL}/api/mcq/submit-batch`, {
+        apiFetch(`${AI_BACKEND_URL}/api/mcq/submit-batch`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ student_id: DB.currentUser.email, attempts })
         }).catch(() => {});
@@ -4939,7 +5016,7 @@ function renderAITopics() {
 async function loadChatThread() {
   try {
     var sid = ((DB.currentUser || {}).email || 'student_local');
-    const r = await fetch(`${AI_BACKEND_URL}/api/chat/thread?student_id=${encodeURIComponent(sid)}`);
+    const r = await apiFetch(`${AI_BACKEND_URL}/api/chat/thread?student_id=${encodeURIComponent(sid)}`);
     if (!r.ok) return;
     const j = await r.json();
     const turns = j.turns || [];
@@ -5231,7 +5308,7 @@ async function submitChatMCQBatch(batchId) {
         time_taken: timeTakenPerQ
       };
     });
-    await fetch(`${AI_BACKEND_URL}/api/mcq/submit-batch`, {
+    await apiFetch(`${AI_BACKEND_URL}/api/mcq/submit-batch`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ student_id: sid, attempts: attempts })
@@ -5275,7 +5352,7 @@ async function submitChatMCQ(id) {
   try {
     var sid = ((DB.currentUser || {}).email || 'student_local');
     var t0 = st.t0 || Date.now();
-    await fetch(`${AI_BACKEND_URL}/api/mcq/submit`, {
+    await apiFetch(`${AI_BACKEND_URL}/api/mcq/submit`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ student_id: sid, concept_id: q.concept_id || 'BIO-GEN', chapter_id: q.chapter || 'general', topic_id: q.topic || 'Unknown', is_correct: ok, difficulty: q.difficulty || 'medium', cognitive_level: q.cognitive_level || 'BT2', time_taken: Math.round((Date.now() - t0) / 1000) })
     });
@@ -5294,13 +5371,19 @@ function setTutorMode(mode, el) {
   } catch (e) {}
 }
 
-async function sendChat() {
+var lastChatMessage = '';
+function retryLastChat() {
+  if (lastChatMessage) sendChat(lastChatMessage);
+}
+
+async function sendChat(retryText) {
   if (window.__bioneetSending) return; // no double-send (Enter on focused Send button + input handler)
   var inp = document.getElementById('chatIn');
   var wrap = document.querySelector('.chat-wrap');
   var sendBtn = document.getElementById('sendBtn');
-  var msg = inp.value.trim();
+  var msg = (typeof retryText === 'string' ? retryText : (inp ? inp.value : '')).trim();
   if (!msg) return;
+  lastChatMessage = msg;
   // Study mode prefix (Learn = none): Practice/Quiz route MCQ-first,
   // Revision/NEET tune the explanation path. Display stays clean.
   var modePrefix = '';
@@ -5312,7 +5395,7 @@ async function sendChat() {
   window.__bioneetSending = true;
   window.__bioneetLastApiTime = Date.now();
   if (document.activeElement && document.activeElement.blur) { try { document.activeElement.blur(); } catch (e) {} }
-  inp.value = '';
+  if (inp) inp.value = '';
   if (sendBtn) sendBtn.textContent = 'Thinking...';
   if (wrap) wrap.classList.add('loading');
   appendMsg(formatAIReply(msg), 'user');
@@ -5322,21 +5405,18 @@ async function sendChat() {
   msgs.innerHTML += `<div class="chat-msg ai" id="${typingId}"><div class="chat-av ai">AI</div><div class="bubble"><div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div></div></div>`;
   msgs.scrollTop = msgs.scrollHeight;
 
+  var controller = new AbortController();
+  var timeoutId = setTimeout(function() { controller.abort(); }, 20000);
   try {
-    var reqHeaders = { "Content-Type": "application/json" };
-    // Attach the Firebase ID token when signed in so the backend can verify
-    // identity (verified UID) instead of trusting the body student_id.
-    try {
-      if (auth && auth.currentUser && auth.currentUser.getIdToken) {
-        var idTok = await auth.currentUser.getIdToken();
-        if (idTok) reqHeaders["Authorization"] = "Bearer " + idTok;
-      }
-    } catch (e) {}
-    const response = await fetch(`${AI_BACKEND_URL}/chat`, {
+    const response = await apiFetch(`${AI_BACKEND_URL}/chat`, {
       method: "POST",
-      headers: reqHeaders,
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
       body: JSON.stringify({ message: sendMsg, prefer_local: true, history: chatHistory.slice(-8), context: tutorContext, student_id: ((DB.currentUser || {}).email || 'student_local') })
     });
+    if (!response.ok) {
+      throw new Error('HTTP ' + response.status);
+    }
     const data = await response.json();
     window.__bioneetLastApiTime = Date.now();
     document.getElementById(typingId)?.remove();
@@ -5361,8 +5441,12 @@ async function sendChat() {
   } catch (error) {
     window.__bioneetLastApiTime = Date.now();
     document.getElementById(typingId)?.remove();
-    appendMsg(localTutorFallback(msg, 'Backend unreachable at ' + AI_BACKEND_URL + '.'), 'ai');
+    var errReason = (error && error.name === 'AbortError')
+      ? 'Request timed out after 20s — backend may be waking up or busy.'
+      : ('Backend unreachable at ' + AI_BACKEND_URL + (error && error.message ? ' (' + error.message + ').' : '.'));
+    appendMsg(localTutorFallback(msg, errReason), 'ai');
   } finally {
+    clearTimeout(timeoutId);
     if (sendBtn) sendBtn.textContent = 'Send →';
     if (wrap) wrap.classList.remove('loading');
     window.__bioneetSending = false;
@@ -5385,8 +5469,8 @@ function localTutorFallback(question, error) {
     '<em>"I could not reach the BioNEETPro tutor backend, so I am not guessing an answer."</em><br><br>' +
     '📝 <strong>Your complete question (preserved in full):</strong><br><em>"' + safeQ + '"</em><br><br>' +
     (safeErr ? '⚠️ <strong>Reason:</strong> ' + safeErr + '<br><br>' : '') +
-    '🔌 <strong>To continue:</strong> the tutor backend (<code>' + AI_BACKEND_URL + '</code>) is unreachable — check your connection (or start it locally with <code>python app.py</code>) and press Retry - your question above is kept intact.<br><br>' +
-    '<button class="btn btn-sm btn-primary" onclick="sendChat()" style="font-size:0.8rem;padding:6px 12px">🔁 Retry connection</button>';
+    '🔌 <strong>To continue:</strong> the tutor backend (<code>' + escHtml(AI_BACKEND_URL) + '</code>) is unreachable — check your connection (or start it locally with <code>python app.py</code>) and press Retry - your question above is kept intact.<br><br>' +
+    '<button class="btn btn-sm btn-primary" onclick="retryLastChat()" style="font-size:0.8rem;padding:6px 12px">🔁 Retry connection</button>';
 }
 function setupVoiceInput() {
   var btn = document.getElementById('voiceBtn');
@@ -5575,7 +5659,7 @@ function clearChat() {
   msgs.innerHTML = '<div class="chat-msg ai" id="' + clearId + '"><div class="chat-av ai">AI</div><div class="bubble">Chat cleared! Ask me anything about NEET Biology 🧬<div class="tts-bar"><button type="button" class="btn-tts" onclick="speakMessage(\'' + clearId + '\', this)"><span class="tts-icon">🔊</span> <span class="tts-label">Listen</span></button></div></div></div>';
   try {
     var sid = ((DB.currentUser || {}).email || 'student_local');
-    fetch(`${AI_BACKEND_URL}/api/chat/thread?student_id=${encodeURIComponent(sid)}`, { method: 'DELETE' }).catch(() => {});
+    apiFetch(`${AI_BACKEND_URL}/api/chat/thread?student_id=${encodeURIComponent(sid)}`, { method: 'DELETE' }).catch(() => {});
   } catch (e) {}
 }
 
@@ -5590,7 +5674,7 @@ function renderLessons() {
   // Phase 5: hydrate with real NCERT subtopics + PDF availability (cached).
   try {
     if (!window.__bioneetTextbook && typeof fetch !== 'undefined') {
-      fetch(`${AI_BACKEND_URL}/api/textbook/chapters`).then(r => r.json()).then(j => {
+      apiFetch(`${AI_BACKEND_URL}/api/textbook/chapters`).then(r => r.json()).then(j => {
         window.__bioneetTextbook = j.chapters || [];
         document.getElementById('lessons11').innerHTML = c11.map(c => renderChCard(c)).join('');
         document.getElementById('lessons12').innerHTML = c12.map(c => renderChCard(c)).join('');
@@ -5669,9 +5753,10 @@ function renderVidGrid(chap, search) {
   if (!vids.length) { grid.innerHTML = '<div class="empty-state"><div class="empty-icon">🎬</div><p>No videos found</p></div>'; return; }
   grid.innerHTML = vids.map(v => {
     var ytId = v.ytId || extractYtId(v.url || '');
-    var thumb = ytId ? 'https://img.youtube.com/vi/' + ytId + '/mqdefault.jpg' : '';
-    var href = ytId ? 'https://youtube.com/watch?v=' + ytId : '#';
-    return '<div class="yt-card"><div class="yt-thumb"><img src="' + thumb + '" onerror="this.style.display=\'none\'" loading="lazy" alt="' + v.title + '"><div class="yt-play"><a href="' + href + '" target="_blank"><div class="yt-pb">▶</div></a></div></div><div class="yt-info"><h4 class="yt-title">' + v.title + '</h4><div class="yt-meta"><span>📚 ' + (v.chapter||'').substring(0,18) + '</span><span>•</span><span>👤 ' + (v.educator||'Educator') + '</span></div><div class="yt-meta" style="margin-top:4px"><span>⏱ ' + (v.duration||'--') + '</span></div></div></div>';
+    var safeYtId = ytId ? encodeURIComponent(ytId) : '';
+    var thumb = safeYtId ? 'https://img.youtube.com/vi/' + safeYtId + '/mqdefault.jpg' : '';
+    var href = safeYtId ? 'https://youtube.com/watch?v=' + safeYtId : '#';
+    return '<div class="yt-card"><div class="yt-thumb"><img src="' + escHtml(thumb) + '" onerror="this.style.display=\'none\'" loading="lazy" alt="' + escHtml(v.title || '') + '"><div class="yt-play"><a href="' + escHtml(href) + '" target="_blank" rel="noopener"><div class="yt-pb">▶</div></a></div></div><div class="yt-info"><h4 class="yt-title">' + escHtml(v.title || '') + '</h4><div class="yt-meta"><span>📚 ' + escHtml((v.chapter||'').substring(0,18)) + '</span><span>•</span><span>👤 ' + escHtml(v.educator||'Educator') + '</span></div><div class="yt-meta" style="margin-top:4px"><span>⏱ ' + escHtml(v.duration||'--') + '</span></div></div></div>';
   }).join('');
 }
 
@@ -5700,7 +5785,7 @@ function calcPred() {
   document.getElementById('pBioS').textContent = bioS + '/360';
   document.getElementById('pPhyS').textContent = phyS + '/180';
   document.getElementById('pChemS').textContent = chemS + '/180';
-  document.getElementById('pConf').textContent = 'Prediction confidence: ' + confidence + '% based on ' + tests + ' test' + (tests === 1 ? '' : 's') + '. Scores are calculated section-wise: Biology 360, Physics 180, Chemistry 180.';
+  document.getElementById('pConf').textContent = 'Estimated confidence: ~' + confidence + '% (estimate based on ' + tests + ' test' + (tests === 1 ? '' : 's') + '). Scores are calculated section-wise: Biology 360, Physics 180, Chemistry 180.';
   var catEl = document.getElementById('pCat');
   if (total >= 600) { catEl.textContent = '🏥 Government MBBS likely! Keep it up!'; catEl.style.background='#DCFCE7'; catEl.style.borderColor='var(--green)'; }
   else if (total >= 450) { catEl.textContent = '🏨 Private MBBS range. Push harder for government!'; catEl.style.background='var(--ylight)'; catEl.style.borderColor='var(--y)'; }
@@ -5712,6 +5797,7 @@ function renderCutoffBars() {
   var bars = document.getElementById('cutoffBars');
   var data = [{y:2024,cut:720},{y:2023,cut:715},{y:2022,cut:715},{y:2021,cut:720},{y:2020,cut:701},{y:2019,cut:701}];
   var max = 720;
+  bars.setAttribute('aria-label', '2019–2024 illustrative target scores');
   bars.innerHTML = data.map(d => '<div class="cutoff-bar-wrap"><div class="cutoff-val">' + d.cut + '</div><div class="cutoff-bar" style="height:' + Math.round(d.cut/max*140) + 'px;background:' + (d.y===2024?'var(--y)':'var(--bdr)') + ';border-color:var(--ink)"></div><div class="cutoff-label">' + d.y + '</div></div>').join('');
 }
 
@@ -5799,8 +5885,8 @@ async function _renderFlashcardsInner() {
   // repaint only if server has real state. Seed-push runs unawaited.
   try {
     const [l, s] = await Promise.all([
-      fetch(`${AI_BACKEND_URL}/api/flashcards?student_id=${encodeURIComponent(sid)}`).then(r => r.ok ? r.json() : null).catch(() => null),
-      fetch(`${AI_BACKEND_URL}/api/flashcards/stats?student_id=${encodeURIComponent(sid)}`).then(r => r.ok ? r.json() : null).catch(() => null)
+      apiFetch(`${AI_BACKEND_URL}/api/flashcards?student_id=${encodeURIComponent(sid)}`).then(r => r.ok ? r.json() : null).catch(() => null),
+      apiFetch(`${AI_BACKEND_URL}/api/flashcards/stats?student_id=${encodeURIComponent(sid)}`).then(r => r.ok ? r.json() : null).catch(() => null)
     ]);
     if (l && Array.isArray(l.cards) && l.cards.length) {
       var serverCards = l.cards.map(fcFromServer);
@@ -5814,14 +5900,14 @@ async function _renderFlashcardsInner() {
       }
     } else if (l && Array.isArray(l.cards) && !l.cards.length) {
       // Empty server state: push seeds in the background, don't block paint.
-      fetch(`${AI_BACKEND_URL}/api/flashcards`, {
+      apiFetch(`${AI_BACKEND_URL}/api/flashcards`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ student_id: sid, front: local[0].term, back: local[0].definition, chapter_id: local[0].chapter || '' })
       }).catch(() => {});
       (async () => {
         for (const sc of local.slice(1, 20)) {
           try {
-            await fetch(`${AI_BACKEND_URL}/api/flashcards`, {
+            await apiFetch(`${AI_BACKEND_URL}/api/flashcards`, {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ student_id: sid, front: sc.term, back: sc.definition, chapter_id: sc.chapter || '' })
             });
@@ -5850,12 +5936,26 @@ function renderActiveFlashcard() {
   var text = document.getElementById('fcCardText');
   
   if (state.isFlipped) {
-    text.innerHTML = `<strong>Definition:</strong><br>${card.definition}`;
+    text.textContent = '';
+    var defLabel = document.createElement('strong');
+    defLabel.textContent = 'Definition:';
+    text.appendChild(defLabel);
+    text.appendChild(document.createElement('br'));
+    text.appendChild(document.createTextNode(card.definition || ''));
     body.style.background = 'var(--ylight)';
     document.getElementById('fcButtons').classList.remove('hidden');
     document.getElementById('fcPrompt').classList.add('hidden');
   } else {
-    text.innerHTML = `<strong>Term:</strong><br><span style="font-size:1.4rem; color:var(--y);">${card.term}</span>`;
+    text.textContent = '';
+    var termLabel = document.createElement('strong');
+    termLabel.textContent = 'Term:';
+    text.appendChild(termLabel);
+    text.appendChild(document.createElement('br'));
+    var termSpan = document.createElement('span');
+    termSpan.style.fontSize = '1.4rem';
+    termSpan.style.color = 'var(--y)';
+    termSpan.textContent = card.term || '';
+    text.appendChild(termSpan);
     body.style.background = 'var(--bg)';
     document.getElementById('fcButtons').classList.add('hidden');
     document.getElementById('fcPrompt').classList.remove('hidden');
@@ -5895,7 +5995,7 @@ async function reviewFlashcard(isCorrect) {
   state.isReviewing = false;
   paintFlashcards(state.cards, null);
   // Background server persist (no UI block, no full reload).
-  fetch(`${AI_BACKEND_URL}/api/flashcards/review`, {
+  apiFetch(`${AI_BACKEND_URL}/api/flashcards/review`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ student_id: fcStudentId(), card_id: String(card.id), is_correct: !!isCorrect })
   }).catch(() => {});
@@ -6295,7 +6395,7 @@ async function openStudentDetail(id) {
   });
   openModal('studentModal');
   try {
-    const r = await fetch(`${AI_BACKEND_URL}/api/score/predict?student_id=${encodeURIComponent(u.email || 'student_local')}`);
+    const r = await apiFetch(`${AI_BACKEND_URL}/api/score/predict?student_id=${encodeURIComponent(u.email || 'student_local')}`);
     if (r.ok) {
       const j = await r.json();
       const el = document.getElementById('stuMPred');
@@ -6465,7 +6565,7 @@ function renderMCQTable() {
   document.getElementById('mCount').textContent = filtered.length + ' MCQs';
   var tbody = document.getElementById('mTbl');
   if (!filtered.length) { tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px;font-weight:600">No MCQs found</td></tr>'; return; }
-  tbody.innerHTML = filtered.map((m,i) => '<tr><td>' + (i+1) + '</td><td style="max-width:280px"><p style="font-weight:600;font-size:.82rem">' + m.q.substring(0,80) + (m.q.length>80?'...':'') + '</p></td><td style="max-width:120px;font-size:.78rem">' + (m.chapter||'—') + '</td><td><span class="badge ' + (m.diff==='Easy'?'bg-badge':m.diff==='Hard'?'br':'by') + '">' + m.diff + '</span></td><td><strong>' + String.fromCharCode(65+m.correct) + ':</strong> ' + m.opts[m.correct] + '</td><td style="white-space:nowrap"><button class="btn btn-primary btn-sm" onclick="editMCQ(\'' + m.id + '\')" style="margin-right:5px">Edit</button><button class="btn btn-danger btn-sm" onclick="deleteMCQ(\'' + m.id + '\')">Del</button></td></tr>').join('');
+  tbody.innerHTML = filtered.map((m,i) => '<tr><td>' + (i+1) + '</td><td style="max-width:280px"><p style="font-weight:600;font-size:.82rem">' + escHtml((m.q || '').substring(0,80) + ((m.q || '').length>80?'...':'')) + '</p></td><td style="max-width:120px;font-size:.78rem">' + escHtml(m.chapter||'—') + '</td><td><span class="badge ' + (m.diff==='Easy'?'bg-badge':m.diff==='Hard'?'br':'by') + '">' + escHtml(m.diff || '') + '</span></td><td><strong>' + String.fromCharCode(65+(Number(m.correct)||0)) + ':</strong> ' + escHtml((m.opts && m.opts[m.correct]) || '') + '</td><td style="white-space:nowrap"><button class="btn btn-primary btn-sm" onclick="editMCQ(\'' + escHtml(m.id) + '\')" style="margin-right:5px">Edit</button><button class="btn btn-danger btn-sm" onclick="deleteMCQ(\'' + escHtml(m.id) + '\')">Del</button></td></tr>').join('');
 }
 
 function openAddMCQ() {
@@ -6605,7 +6705,7 @@ async function syncFullBank() {
     let offset = 0, total = 0, uploaded = 0, corrected = 0, skipped = 0, failed = 0;
     const LIMIT = 100;
     for (;;) {
-      const r = await fetch(`${AI_BACKEND_URL}/api/mcqs/seed?offset=${offset}&limit=${LIMIT}`);
+      const r = await apiFetch(`${AI_BACKEND_URL}/api/mcqs/seed?offset=${offset}&limit=${LIMIT}`);
       if (!r.ok) throw new Error('seed endpoint HTTP ' + r.status + ' — is python app.py running?');
       const j = await r.json();
       total = j.total || 0;
@@ -6666,7 +6766,7 @@ async function generateMoreMCQs() {
   const count = Math.max(1, Math.min(50, parseInt(countRaw || '10', 10) || 10));
   try {
     toast('Generating… (no LLM cost)', 'i');
-    const r = await fetch(`${AI_BACKEND_URL}/api/mcqs/generate`, {
+    const r = await apiFetch(`${AI_BACKEND_URL}/api/mcqs/generate`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ chapter_id: chapter, count })
     });
@@ -6687,8 +6787,9 @@ function renderAdminVideos() {
   if (!DB.videos.length) { grid.innerHTML = '<div class="empty-state"><div class="empty-icon">🎬</div><p>No videos added yet</p></div>'; return; }
   grid.innerHTML = DB.videos.map(v => {
     var ytId = v.ytId || extractYtId(v.url || '');
-    var thumb = ytId ? 'https://img.youtube.com/vi/' + ytId + '/mqdefault.jpg' : '';
-    return '<div class="yt-card"><div class="yt-thumb"><img src="' + thumb + '" onerror="this.style.background=\'#eee\'" loading="lazy" alt="' + v.title + '"></div><div class="yt-info"><h4 class="yt-title">' + v.title + '</h4><p style="font-size:.72rem;color:var(--muted)">' + v.chapter + '</p><div style="margin-top:8px"><button class="btn btn-danger btn-sm" onclick="deleteVideo(\'' + v.id + '\')">Delete</button></div></div></div>';
+    var safeYtId = ytId ? encodeURIComponent(ytId) : '';
+    var thumb = safeYtId ? 'https://img.youtube.com/vi/' + safeYtId + '/mqdefault.jpg' : '';
+    return '<div class="yt-card"><div class="yt-thumb"><img src="' + escHtml(thumb) + '" onerror="this.style.background=\'#eee\'" loading="lazy" alt="' + escHtml(v.title || '') + '"></div><div class="yt-info"><h4 class="yt-title">' + escHtml(v.title || '') + '</h4><p style="font-size:.72rem;color:var(--muted)">' + escHtml(v.chapter || '') + '</p><div style="margin-top:8px"><button class="btn btn-danger btn-sm" onclick="deleteVideo(\'' + escHtml(v.id) + '\')">Delete</button></div></div></div>';
   }).join('');
 }
 
@@ -6785,6 +6886,7 @@ try {
     window.DB = DB;
     window.go = go;
     window.doLogin = doLogin;
+    window.doGoogleLogin = doGoogleLogin;
     window.doRegister = doRegister;
     window.demoLogin = demoLogin;
     window.doAdminLogin = doAdminLogin;  
